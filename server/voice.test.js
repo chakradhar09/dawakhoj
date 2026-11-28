@@ -1,0 +1,84 @@
+// node --test server/   (runs the pipeline on keyword rules with an in-memory DB)
+process.env.DB_PATH = ':memory:';
+delete process.env.ANTHROPIC_API_KEY;
+const { test } = await import('node:test');
+const assert = (await import('node:assert/strict')).default;
+const { seedIfEmpty, allItems } = await import('./db.js');
+const { handleUtterance } = await import('./voice.js');
+const { ruleParse } = await import('./nlu.js');
+seedIfEmpty();
+
+const events = [];
+const emit = (e) => events.push(e);
+const say = (text, lang = 'hi', pendingId) => handleUtterance({ text, lang, pendingId }, emit);
+const qty = (brand) => allItems().find((i) => i.brand === brand).qty;
+
+test('Done 1: "Dolo 650 kahan hai?" gives rack, shelf, qty, expiry', async () => {
+  const r = await say('Dolo 650 kahan hai?', 'en');
+  assert.equal(r.say, 'Dolo 650: rack B3, shelf 2, 42 strips, nearest expiry March 2027.');
+  assert.equal(r.highlightRack, 'B3');
+  const hi = await say('डोलो 650 कहां है');
+  assert.equal(hi.item.brand, 'Dolo 650');
+  assert.match(hi.say, /रैक B3, शेल्फ 2, 42 स्ट्रिप/);
+});
+
+test('Done 3: Telugu "Dolo 650 ekkada undi?" works the same', async () => {
+  for (const t of ['Dolo 650 ekkada undi?', 'డోలో 650 ఎక్కడ ఉంది']) {
+    const r = await say(t, 'te');
+    assert.equal(r.item.brand, 'Dolo 650', t);
+    assert.match(r.say, /ర్యాక్ B3, షెల్ఫ్ 2, 42 స్ట్రిప్స్/);
+  }
+});
+
+test('Done 2: put-away needs confirmation, then changes qty and highlights rack', async () => {
+  const before = qty('Crocin Advance');
+  const r = await say('Crocin Advance 20 strip rack C2 mein rakha');
+  assert.equal(r.kind, 'confirm');
+  assert.equal(qty('Crocin Advance'), before, 'no change before confirmation');
+  events.length = 0;
+  const ok = await say('haan', 'hi', r.pending.id);
+  assert.equal(qty('Crocin Advance'), before + 20);
+  assert.ok(events.some((e) => e.type === 'highlight' && e.rack === 'C2'));
+  assert.ok(events.some((e) => e.type === 'items'));
+  assert.equal(ok.item.qty, before + 20);
+});
+
+test('cancel discards a put-away; undo reverts the last change after confirmation', async () => {
+  const before = qty('Crocin Advance');
+  const r = await say('Crocin Advance 5 strip C2 rakha');
+  await say('nahi', 'hi', r.pending.id);
+  assert.equal(qty('Crocin Advance'), before);
+  const u = await say('galat hai');
+  assert.equal(u.kind, 'confirm');
+  await say('haan', 'hi', u.pending.id);
+  assert.equal(qty('Crocin Advance'), before - 20);
+});
+
+test('Done 4: out-of-stock shows same-salt info with safety line, no substitution', async () => {
+  const r = await say('Azithral hai kya?', 'en');
+  assert.equal(r.say, 'Azithral 500 is out of stock. Same salt: Azee 500 in rack C1. Please check before substituting.');
+  assert.equal(r.safety, 'Please check before substituting.');
+  assert.deepEqual(r.alternatives.map((a) => a.brand), ['Azee 500']);
+  assert.notEqual(r.kind, 'confirm');
+});
+
+test('move reads back, then updates the rack', async () => {
+  const r = await say('Pan-D ko A1 se D4 shift kiya');
+  assert.equal(r.kind, 'confirm');
+  await say('yes', 'en', r.pending.id);
+  assert.equal(allItems().find((i) => i.brand === 'Pan-D').rack, 'D4');
+});
+
+test('ambiguous brand asks instead of guessing; unknown changes nothing', async () => {
+  const r = await say('crocin kahan hai');
+  assert.equal(r.kind, 'ask');
+  const u = await say('aaj mausam kaisa hai');
+  assert.equal(u.kind, 'message');
+});
+
+test('lists and keyword rules', async () => {
+  assert.equal((await say('kya expire hone wala hai')).kind, 'list');
+  assert.equal((await say('low stock dikhao', 'en')).title, 'Low stock (below reorder level)');
+  assert.equal(ruleParse('Dolo 650 30 strip B3 mein rakha').quantity, 30);
+  assert.equal(ruleParse('Pan-D ko A1 se D4 shift kiya').rack, 'D4');
+});

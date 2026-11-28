@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+@keyframes pulse-ring { 0%,100% { box-shadow: 0 0 0 0 rgb(250 204 21 / .9); } 50% { box-shadow: 0 0 0 10px rgb(250 204 21 / 0); } }
+.rack-hit { animation: pulse-ring 1.2s ease-in-out 4; }
+@media (prefers-reduced-motion: reduce) { .rack-hit { animation: none; } }
