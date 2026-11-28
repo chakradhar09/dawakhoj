@@ -55,10 +55,16 @@ app.use('/api', (req, res, next) => {
 
 // ---------- live sync (SSE) ----------
 const clients = new Set();
-const emit = (event) => { for (const c of clients) c.write(`data: ${JSON.stringify(event)}\n\n`); };
+// Same state as polling JSON, for clients behind a proxy that buffers SSE (Cloudflare quick tunnels do).
+const state = { version: 0, highlight: null };
+const emit = (event) => {
+  if (event.type === 'items') state.version++;
+  if (event.type === 'highlight') state.highlight = { rack: event.rack, at: Date.now() };
+  for (const c of clients) c.write(`data: ${JSON.stringify(event)}\n\n`);
+};
+app.get('/api/state', (req, res) => res.json(state));
 app.get('/api/events', (req, res) => {
-  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-  res.flushHeaders();
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 2000\ndata: {"type":"hello"}\n\n');
   clients.add(res);
   req.on('close', () => clients.delete(res));
