@@ -4,7 +4,8 @@ Voice-first stock and rack locator for small Indian pharmacies. Staff ask "Dolo 
 
 One web app, two layouts from the same URL:
 
-- **Phone (voice):** language switch (हिंदी / తెలుగు / English), the answer shown like a shelf tag with a huge rack code, and one big mic button at the bottom (hold, or tap once; it stops 1.5 s after you go quiet). Example questions to tap before the first one, a typed box as a backup, large Yes / No buttons for anything that changes stock.
+- **Languages:** "Reply in" sets the screen and spoken answer (हिंदी / తెలుగు / English). "I speak" is separate: with a Sarvam key it detects Hindi, Telugu or English by itself, so you can speak Telugu and read English. Without a key the browser needs one language, which defaults to the reply language.
+- **Phone (voice):** reply-language switch, the answer shown like a shelf tag with a huge rack code, and one big mic button at the bottom (hold, or tap once; it stops 1.5 s after you go quiet). Example questions to tap before the first one, a typed box as a backup, large Yes / No buttons for anything that changes stock.
 - **Desktop (inventory):** rack map A1–D6 + Fridge + Counter drawer (the rack of the last question lights up), "Expiring in 60 days" and "Below reorder level" lists, searchable and sortable stock table, add/edit form, CSV import/export, and the same voice panel on the right.
 
 Both views update live. Screens of 1024 px and wider show inventory and voice side by side; phones get Ask / Stock tabs. Design notes: [DESIGN.md](DESIGN.md).
