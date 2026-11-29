@@ -121,7 +121,7 @@ export default function Inventory({ items, highlight, reload, racks }) {
         </div>
         {msg && <p className="text-sm rounded-lg bg-tag border border-line px-3 py-2" role="status">{msg}</p>}
 
-        <div className="overflow-x-auto rounded-lg border border-line bg-tag">
+        <div className="relative overflow-x-auto rounded-lg border border-line bg-tag">
           <table className="w-full text-sm">
             <thead className="text-left text-ink-2 border-b border-line">
               <tr>
