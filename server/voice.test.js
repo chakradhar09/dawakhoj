@@ -1,6 +1,6 @@
 // node --test server/   (runs the pipeline on keyword rules with an in-memory DB)
 process.env.DB_PATH = ':memory:';
-delete process.env.ANTHROPIC_API_KEY;
+delete process.env.SARVAM_API_KEY;
 const { test } = await import('node:test');
 const assert = (await import('node:assert/strict')).default;
 const { seedIfEmpty, allItems } = await import('./db.js');

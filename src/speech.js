@@ -1,19 +1,27 @@
-// Speech in/out. listen() is the one place to swap Web Speech for Sarvam AI later:
-// keep the same callbacks (onInterim, onFinal, onError, onEnd) and the returned stop().
+// Speech in/out. Two engines behind the same listen()/speak() calls:
+//  - 'sarvam': record a clip (MediaRecorder), server sends it to Sarvam Saaras; replies via Sarvam Bulbul.
+//  - 'browser': Web Speech API (SpeechRecognition + speechSynthesis). Used when no Sarvam key is set.
+import { api, getToken } from './api.js';
+
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-export const canListen = !!SR;
+export const canBrowserListen = !!SR;
+export const canRecord = typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 export const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 const ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 const SILENCE_MS = 1500;
 
-export function listen({ lang, onInterim, onFinal, onError, onEnd }) {
+/** Start listening. Returns stop(). Callbacks: onInterim(text), onFinal(text), onError(code), onEnd(). */
+export function listen({ engine, lang, ...cb }) {
+  return engine === 'sarvam' ? listenSarvam({ lang, ...cb }) : listenBrowser({ lang, ...cb });
+}
+
+function listenBrowser({ lang, onInterim, onFinal, onError, onEnd }) {
   if (!SR) { onError?.('not-supported'); onEnd?.(); return () => {}; }
   const rec = new SR();
   rec.lang = lang;
   rec.interimResults = true;
   // Chrome on Android repeats results in continuous mode; single-shot already stops on silence there.
   rec.continuous = !ANDROID;
-  rec.maxAlternatives = 1;
   let text = '', silence, sent = false;
   const arm = () => { clearTimeout(silence); silence = setTimeout(() => rec.stop(), SILENCE_MS); };
   rec.onresult = (e) => {
@@ -32,13 +40,87 @@ export function listen({ lang, onInterim, onFinal, onError, onEnd }) {
   return () => { clearTimeout(silence); try { rec.stop(); } catch { /* already stopped */ } };
 }
 
-export function speak(text, lang) {
-  if (!canSpeak || !text) return;
-  speechSynthesis.cancel();
+// ponytail: RMS thresholds tuned by ear for a phone at arm's length; raise SPEECH_RMS if shop noise triggers it
+const SPEECH_RMS = 0.03, QUIET_RMS = 0.018, MAX_MS = 12000, NO_SPEECH_MS = 6000;
+
+function listenSarvam({ lang, onFinal, onError, onEnd, onState }) {
+  let stopped = false, rec, stream, ctx, timer;
+  const cleanup = () => {
+    clearInterval(timer);
+    stream?.getTracks().forEach((t) => t.stop());
+    ctx?.close().catch(() => {});
+  };
+  const stop = () => { if (stopped) return; stopped = true; clearInterval(timer); if (rec?.state === 'recording') rec.stop(); else { cleanup(); onEnd?.(); } };
+
+  (async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      onError?.(e.name === 'NotAllowedError' ? 'not-allowed' : e.message);
+      stopped = true; onEnd?.(); return;
+    }
+    if (stopped) { cleanup(); onEnd?.(); return; }
+    const chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      cleanup();
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      if (!heard || blob.size < 2000) { onEnd?.(); return; }
+      onState?.('thinking');
+      try {
+        const { transcript } = await api(`/api/stt?lang=${lang}`, { method: 'POST', raw: blob });
+        if (transcript) onFinal?.(transcript); else onError?.('no-speech');
+      } catch (e) { onError?.(`stt: ${e.message}`); }
+      onEnd?.();
+    };
+    // silence detection: stop 1.5 s after the speaker goes quiet
+    ctx = new AudioContext();
+    const an = ctx.createAnalyser();
+    an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const t0 = Date.now();
+    let heard = false, quietSince = 0;
+    timer = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
+      const now = Date.now();
+      if (rms > SPEECH_RMS) { heard = true; quietSince = 0; } else if (heard && rms < QUIET_RMS) quietSince ||= now;
+      if ((heard && quietSince && now - quietSince > SILENCE_MS) || now - t0 > MAX_MS || (!heard && now - t0 > NO_SPEECH_MS)) stop();
+    }, 100);
+    rec.start();
+  })();
+  return stop;
+}
+
+let audioEl;
+/** Speak the reply. Sarvam voice when available, browser voice otherwise or on any error. */
+export async function speak(text, lang, engine) {
+  if (!text) return;
+  stopSpeaking();
+  if (engine === 'sarvam') {
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang }),
+      });
+      if (!res.ok) throw new Error(res.statusText);
+      audioEl = new Audio(URL.createObjectURL(await res.blob()));
+      await audioEl.play();
+      return;
+    } catch { /* fall through to the browser voice */ }
+  }
+  if (!canSpeak) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang;
   const v = speechSynthesis.getVoices().find((x) => x.lang?.replace('_', '-').toLowerCase() === lang.toLowerCase());
   if (v) u.voice = v;
-  u.rate = 1;
   speechSynthesis.speak(u);
+}
+
+export function stopSpeaking() {
+  if (audioEl) { audioEl.pause(); URL.revokeObjectURL(audioEl.src); audioEl = null; }
+  if (canSpeak) speechSynthesis.cancel();
 }

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { db, seedIfEmpty, allItems, getItem, saveItem, recentChanges, FIELDS } from './db.js';
 import { handleUtterance, confirm } from './voice.js';
-import { llmEnabled, RACKS } from './nlu.js';
+import { RACKS } from './nlu.js';
+import { sarvamEnabled, speechToText, textToSpeech } from './sarvam.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 3001);
@@ -22,6 +23,7 @@ const app = express();
 const server = createServer(app);
 app.use(express.json({ limit: '1mb' }));
 app.use('/api/items/import', express.text({ type: '*/*', limit: '2mb' }));
+app.use('/api/stt', express.raw({ type: '*/*', limit: '5mb' }));
 
 // ---------- auth: single shop, email + shop PIN, HMAC-signed token ----------
 const sign = (email) => createHmac('sha256', SECRET).update(email).digest('base64url');
@@ -75,7 +77,7 @@ app.get('/api/events', (req, res) => {
 setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 20e3); // keeps tunnels/proxies from closing idle streams
 
 // ---------- items ----------
-app.get('/api/meta', (req, res) => res.json({ llm: llmEnabled(), racks: RACKS, user: req.user }));
+app.get('/api/meta', (req, res) => res.json({ sarvam: sarvamEnabled(), racks: RACKS, user: req.user }));
 app.get('/api/items', (req, res) => res.json(allItems()));
 app.get('/api/changes', (req, res) => res.json(recentChanges(30)));
 
@@ -172,6 +174,27 @@ app.post('/api/voice', async (req, res) => {
     res.status(500).json({ error: 'Something went wrong', say: 'Error. Nothing changed.' });
   }
 });
+// ---------- Sarvam speech (only with SARVAM_API_KEY; the browser uses its own speech otherwise) ----------
+app.post('/api/stt', async (req, res) => {
+  if (!sarvamEnabled()) return res.status(503).json({ error: 'Sarvam key not set' });
+  if (!req.body?.length) return res.status(400).json({ error: 'No audio' });
+  try {
+    res.json({ transcript: await speechToText(req.body, req.get('content-type'), req.query.lang) });
+  } catch (e) {
+    console.warn('[stt]', e.message);
+    res.status(502).json({ error: 'Speech service not reachable' });
+  }
+});
+app.post('/api/tts', async (req, res) => {
+  if (!sarvamEnabled()) return res.status(503).json({ error: 'Sarvam key not set' });
+  try {
+    const mp3 = await textToSpeech(req.body?.text || '', req.body?.lang);
+    res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' }).send(mp3);
+  } catch (e) {
+    console.warn('[tts]', e.message);
+    res.status(502).json({ error: 'Speech service not reachable' });
+  }
+});
 app.post('/api/confirm', (req, res) => {
   const { id, yes, lang } = req.body || {};
   res.json(confirm(id, !!yes, lang, emit));
@@ -188,5 +211,5 @@ if (PROD) {
   app.use(vite.middlewares);
 }
 
-server.listen(PORT, () => console.log(`DawaKhoj on http://localhost:${PORT}  (LLM: ${llmEnabled() ? 'claude-haiku-5-5' : 'off, keyword rules'})`));
+server.listen(PORT, () => console.log(`DawaKhoj on http://localhost:${PORT}  (Sarvam: ${sarvamEnabled() ? 'on' : 'key not set, browser speech + keyword rules'})`));
 export { db };

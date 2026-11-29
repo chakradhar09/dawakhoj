@@ -69,7 +69,7 @@ export default function App() {
       <header className="bg-teal-800 text-white px-4 py-3 flex items-center gap-3 flex-wrap">
         <h1 className="text-2xl font-bold">DawaKhoj</h1>
         <span className={`text-xs rounded-full px-2 py-0.5 ${live ? 'bg-emerald-500' : 'bg-slate-500'}`}>{live ? 'Live' : 'Connecting…'}</span>
-        {meta && <span className="text-xs text-teal-100">{meta.llm ? 'AI: Claude Haiku' : 'AI off: keyword rules'}</span>}
+        {meta && <span className="text-xs text-teal-100">{meta.sarvam ? 'Voice: Sarvam AI' : 'Voice: browser'}</span>}
         {!wide && (
           <nav className="ml-auto flex rounded-lg overflow-hidden border border-teal-300" aria-label="View">
             {['voice', 'inventory'].map((t) => (
@@ -84,7 +84,7 @@ export default function App() {
         </button>
       </header>
       <div className={`flex-1 ${wide ? 'grid grid-cols-[380px_1fr]' : 'flex flex-col'}`}>
-        {showVoice && <VoicePanel wide={wide} onHighlight={(rack) => rack && setHighlight({ rack, at: Date.now() })} />}
+        {showVoice && <VoicePanel wide={wide} sarvam={meta?.sarvam} onHighlight={(rack) => rack && setHighlight({ rack, at: Date.now() })} />}
         {showInv && <Inventory items={items} highlight={highlight} reload={load} racks={meta?.racks || []} />}
       </div>
     </div>

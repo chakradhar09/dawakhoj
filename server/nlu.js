@@ -1,9 +1,7 @@
 // Understanding: transcript -> {intent, item_text, quantity, unit, rack, shelf, language}
-// LLM (Claude) when ANTHROPIC_API_KEY is set, keyword rules otherwise or on any LLM error.
+// Keyword rules first. Only when they return "unknown" and SARVAM_API_KEY is set, ask the Sarvam LLM.
 // The LLM only labels what was said. It never sees or computes stock numbers.
-import Anthropic from '@anthropic-ai/sdk';
-import { z } from 'zod';
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { sarvamEnabled, llmParse } from './sarvam.js';
 
 export const RACKS = [...'ABCD'].flatMap((r) => [1, 2, 3, 4, 5, 6].map((n) => r + n)).concat(['Fridge', 'Counter drawer']);
 export const INTENTS = ['find', 'stock_check', 'put_away', 'move', 'list_expiring', 'list_low_stock', 'unknown'];
@@ -48,9 +46,9 @@ const KW = {
   list_expiring: ['expire', 'expiring', 'expiry', 'expired', 'एक्सपायर', 'एक्सपायरी', 'एक्सपायरिंग', 'ఎక్స్‌పైర్', 'ఎక్స్పైర్', 'ఎక్స్‌పైరీ', 'గడువు'],
   list_low_stock: ['kam', 'low', 'takkuva', 'reorder', 'low stock', 'कम', 'తక్కువ'],
   move: ['shift', 'shifted', 'move', 'moved', 'shift kiya', 'शिफ्ट', 'मूव', 'షిఫ్ట్', 'మార్చాను'],
-  put_away: ['rakha', 'rakhe', 'rakh', 'rakhi', 'rakhdi', 'pettanu', 'pettamu', 'petta', 'kept', 'put', 'add', 'added', 'रखा', 'रखे', 'रखी', 'रख', 'डाला', 'పెట్టాను', 'పెట్టాం', 'పెట్టా', 'పెట్టు'],
-  stock_check: ['hai kya', 'he kya', 'undha', 'unda', 'undaa', 'available', 'stock', 'in stock', 'है क्या', 'हैं क्या', 'है कि नहीं', 'उपलब्ध', 'ఉందా', 'ఉన్నాయా', 'స్టాక్'],
-  find: ['kahan', 'kaha', 'kahaan', 'kidhar', 'ekkada', 'where', 'location', 'कहां', 'कहाँ', 'किधर', 'ఎక్కడ'],
+  put_away: ['rakhaa', 'rakkha', 'pettaanu', 'pettaamu', 'rakha', 'rakhe', 'rakh', 'rakhi', 'rakhdi', 'pettanu', 'pettamu', 'petta', 'kept', 'put', 'add', 'added', 'रखा', 'रखे', 'रखी', 'रख', 'डाला', 'పెట్టాను', 'పెట్టాం', 'పెట్టా', 'పెట్టు'],
+  stock_check: ['hai kyaa', 'hain kyaa', 'undaa', 'unnaayaa', 'unnaya', 'hai kya', 'he kya', 'undha', 'unda', 'undaa', 'available', 'stock', 'in stock', 'है क्या', 'हैं क्या', 'है कि नहीं', 'उपलब्ध', 'ఉందా', 'ఉన్నాయా', 'స్టాక్'],
+  find: ['kahaan', 'kahaa', 'ekkadaa', 'kahan', 'kaha', 'kahaan', 'kidhar', 'ekkada', 'where', 'location', 'कहां', 'कहाँ', 'किधर', 'ఎక్కడ'],
 };
 const YES = ['yes', 'haan', 'han', 'haa', 'ha', 'ji', 'ji haan', 'theek', 'thik', 'ok', 'okay', 'confirm', 'sahi', 'avunu', 'sare', 'హా', 'అవును', 'సరే', 'हाँ', 'हां', 'हा', 'जी', 'ठीक', 'सही'];
 const NO = ['no', 'nahi', 'nahin', 'na', 'mat', 'cancel', 'vaddu', 'kadu', 'వద్దు', 'కాదు', 'నో', 'नहीं', 'नही', 'ना', 'मत', 'रद्द', 'कैंसल'];
@@ -59,7 +57,7 @@ export const isYes = (text) => hasKw(normalize(text), YES) && !isNo(text);
 export const isNo = (text) => hasKw(normalize(text), NO);
 export const isUndo = (text) => hasKw(normalize(text), KW.undo);
 
-const STOP = new Set(['hai', 'he', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'me', 'main', 'par', 'pe', 'ne', 'kya', 'diya', 'kiya', 'kar', 'karo', 'do', 'the', 'is', 'of', 'to', 'in', 'from', 'a', 'an', 'please', 'bhai', 'ji', 'rack', 'shelf', 'number', 'strip', 'strips', 'patta', 'patte', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'goli', 'tablet', 'tablets', 'medicine', 'dawai', 'dawa', 'undi', 'unnayi', 'lo', 'ni', 'nu', 'ఉంది', 'లో', 'ని', 'రాక్', 'ర్యాక్', 'స్ట్రిప్', 'స్ట్రిప్స్', 'है', 'का', 'की', 'के', 'को', 'से', 'में', 'पर', 'ने', 'क्या', 'दिया', 'किया', 'रैक', 'शेल्फ', 'स्ट्रिप', 'पत्ता', 'पत्ते', 'दवाई', 'दवा', 'fridge', 'फ्रिज', 'ఫ్రిజ్', 'counter', 'drawer', 'काउंटर', 'ड्रॉअर']);
+const STOP = new Set(['hain', 'kyaa', 'men', 'undhi', 'lo', 'hai', 'he', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'me', 'main', 'par', 'pe', 'ne', 'kya', 'diya', 'kiya', 'kar', 'karo', 'do', 'the', 'is', 'of', 'to', 'in', 'from', 'a', 'an', 'please', 'bhai', 'ji', 'rack', 'shelf', 'number', 'strip', 'strips', 'patta', 'patte', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'goli', 'tablet', 'tablets', 'medicine', 'dawai', 'dawa', 'undi', 'unnayi', 'lo', 'ni', 'nu', 'ఉంది', 'లో', 'ని', 'రాక్', 'ర్యాక్', 'స్ట్రిప్', 'స్ట్రిప్స్', 'है', 'का', 'की', 'के', 'को', 'से', 'में', 'पर', 'ने', 'क्या', 'दिया', 'किया', 'रैक', 'शेल्फ', 'स्ट्रिप', 'पत्ता', 'पत्ते', 'दवाई', 'दवा', 'fridge', 'फ्रिज', 'ఫ్రిజ్', 'counter', 'drawer', 'काउंटर', 'ड्रॉअर']);
 const UNIT_WORDS = ['strip', 'strips', 'patta', 'patte', 'पत्ता', 'पत्ते', 'स्ट्रिप', 'స్ట్రిప్', 'స్ట్రిప్స్', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'vial', 'vials', 'sachet', 'sachets'];
 
 export function extractRacks(text) {
@@ -172,56 +170,23 @@ export function matchItem(itemText, items) {
   return { status: 'match', item: top.item, score: top.score };
 }
 
-// ---------- LLM ----------
-const Parse = z.object({
-  intent: z.enum(INTENTS),
-  item_text: z.string().nullable(),
-  quantity: z.number().int().nullable(),
-  unit: z.string().nullable(),
-  rack: z.string().nullable(),
-  shelf: z.number().int().nullable(),
-  language: z.enum(['hi', 'te', 'en']),
-});
-
-const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
-export const llmEnabled = () => !!client;
-
-function systemPrompt(brands) {
-  return `You label what a pharmacy counter worker in India said. The speech is Hindi, Telugu, English or a mix, possibly in Devanagari, Telugu or Latin script, from a speech recogniser (expect mis-hearings).
-Return only the JSON fields:
-- intent: find (where is X), stock_check (do we have X / is X available), put_away (I kept/added N strips of X in rack R), move (X shifted from rack R1 to R2), list_expiring (what is expiring), list_low_stock (what is low / to reorder), unknown (anything else).
-- item_text: the medicine brand as spoken, written in Latin script. If it clearly matches one of the known brands, use that exact brand name. Otherwise null.
-- quantity: only a count the speaker said for put_away (number words -> digits). Never a strength like 650 or 500 that is part of the brand. Never guess; null if not said.
-- unit: strip, bottle, tube, vial, sachet or null.
-- rack: one of ${RACKS.join(', ')}; for move, the destination rack. null if not said.
-- shelf: shelf number if said, else null.
-- language: hi, te or en (main language spoken).
-Known brands: ${brands.join('; ')}.`;
-}
-
+// ---------- LLM backup (Sarvam) ----------
 export async function parseUtterance(text, lang, brands) {
   const rules = ruleParse(text, lang);
-  if (!client) return { ...rules, source: 'rules' };
+  if (rules.intent !== 'unknown' || !sarvamEnabled()) return { ...rules, source: 'rules' };
   try {
-    const res = await client.messages.parse(
-      {
-        model: 'claude-haiku-5-5',
-        max_tokens: 300,
-        thinking: { type: 'disabled' },
-        output_config: { effort: 'low', format: zodOutputFormat(Parse) },
-        system: systemPrompt(brands),
-        messages: [{ role: 'user', content: text }],
-      },
-      { timeout: 2500, maxRetries: 0 } // keep the ~3 s answer budget; fall back to rules on timeout
-    );
-    const p = res.parsed_output;
-    if (!p) throw new Error(`no parsed output (stop_reason ${res.stop_reason})`);
+    const p = await llmParse(text, { racks: RACKS, brands });
+    if (!INTENTS.includes(p.intent)) throw new Error(`bad intent ${p.intent}`);
     // Trust only well-formed values; code owns every number that touches stock.
     const rack = RACKS.find((r) => r.toLowerCase() === String(p.rack || '').toLowerCase()) ?? null;
     const quantity = Number.isInteger(p.quantity) && p.quantity > 0 && p.quantity <= 10000 ? p.quantity : null;
-    return { ...p, rack: rack ?? rules.rack, quantity: quantity ?? rules.quantity, shelf: p.shelf ?? rules.shelf, language: lang, source: 'llm' };
+    const shelf = Number.isInteger(p.shelf) && p.shelf > 0 && p.shelf < 20 ? p.shelf : null;
+    return {
+      intent: p.intent, item_text: p.item_text || null, unit: p.unit || null,
+      rack: rack ?? rules.rack, quantity: quantity ?? rules.quantity, shelf: shelf ?? rules.shelf, language: lang, source: 'sarvam-llm',
+    };
   } catch (e) {
-    console.warn('[nlu] LLM failed, using keyword rules:', e.message);
+    console.warn('[nlu] Sarvam LLM failed, keeping keyword result:', e.message);
     return { ...rules, source: 'rules' };
   }
 }

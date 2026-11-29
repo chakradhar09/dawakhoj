@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { api, prefs } from './api.js';
-import { listen, speak, canListen } from './speech.js';
+import { listen, speak, stopSpeaking, canBrowserListen, canRecord } from './speech.js';
 import { RxBadge, expiryLabel } from './ui.jsx';
 
 const LANGS = [
@@ -10,7 +10,9 @@ const LANGS = [
 ];
 const HOLD_MS = 400;
 
-export default function VoicePanel({ wide, onHighlight }) {
+export default function VoicePanel({ wide, onHighlight, sarvam }) {
+  const engine = sarvam && canRecord ? 'sarvam' : 'browser';
+  const canListen = engine === 'sarvam' || canBrowserListen;
   const [lang, setLangState] = useState(() => prefs.get('dawakhoj.lang') || 'hi-IN');
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -40,20 +42,22 @@ export default function VoicePanel({ wide, onHighlight }) {
   }
   function show(r) {
     setResult(r);
-    speak(r.say, lang);
+    speak(r.say, lang, engine);
     onHighlight(r.highlightRack || r.item?.rack);
   }
 
   function start() {
     setMicErr('');
     setTranscript('');
-    speechSynthesis?.cancel?.();
+    stopSpeaking();
     setListening(true);
     stopRef.current = listen({
+      engine,
       lang,
       onInterim: setTranscript,
       onFinal: (t) => send(t),
       onError: (e) => setMicErr(e === 'not-allowed' ? 'Microphone permission denied. The phone needs HTTPS and mic permission.' : `Mic error: ${e}`),
+      onState: (st) => { if (st === 'thinking') { setListening(false); setTranscript('…'); } },
       onEnd: () => setListening(false),
     });
   }
@@ -73,6 +77,7 @@ export default function VoicePanel({ wide, onHighlight }) {
         ))}
       </div>
 
+      {sarvam === false && <p className="text-xs text-slate-500">Sarvam key not set, using browser speech.</p>}
       {!canListen && (
         <p className="rounded-lg bg-amber-100 border border-amber-300 p-3 text-amber-900 text-sm">
           This browser has no speech recognition (SpeechRecognition). Type below instead, or open this page in Chrome on Android for voice.
@@ -156,7 +161,7 @@ function AnswerCard({ r, busy, onConfirm, onPick }) {
           </ul>
         </div>
       )}
-      {r.parsed && <p className="text-xs text-slate-400">understood by {r.parsed.source === 'llm' ? 'Claude' : 'keyword rules'}: {r.parsed.intent}{r.ms != null ? ` · ${r.ms} ms` : ''}</p>}
+      {r.parsed && <p className="text-xs text-slate-400">understood by {r.parsed.source === 'sarvam-llm' ? 'Sarvam AI' : 'keyword rules'}: {r.parsed.intent}{r.ms != null ? ` · ${r.ms} ms` : ''}</p>}
     </div>
   );
 }
