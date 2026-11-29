@@ -82,3 +82,17 @@ test('lists and keyword rules', async () => {
   assert.equal(ruleParse('Dolo 650 30 strip B3 mein rakha').quantity, 30);
   assert.equal(ruleParse('Pan-D ko A1 se D4 shift kiya').rack, 'D4');
 });
+
+test('romanized Sarvam transcripts: spoken numbers and rack codes', async () => {
+  const { normalize } = await import('./nlu.js');
+  assert.equal(normalize('Dolo chhah sau pachaas kahan hai?'), 'dolo 650 kahan hai');
+  assert.equal(normalize('Dolo aaru vandala yaabhai ekkada undi?'), 'dolo 650 ekkada undi');
+  assert.equal(normalize('Pan D ko A one se D four shift kiya'), 'pan d ko a1 se d4 shift kiya');
+  assert.equal(normalize('rakh do'), 'rakh do');
+  assert.equal(ruleParse('Crocin Advance bees strip raik C two mein rakha').quantity, 20);
+  assert.equal(ruleParse('Crocin Advance bees strip raik C two mein rakha').rack, 'C2');
+  const r = await say('Dolo chhah sau pachaas kahan hai?');
+  assert.equal(r.item.brand, 'Dolo 650');
+  const t = await say('Dolo aaru aaru vandala yaabhai ekkada undi?', 'te');
+  assert.equal(t.item.brand, 'Dolo 650');
+});

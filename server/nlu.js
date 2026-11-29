@@ -22,11 +22,51 @@ const NUM_WORDS = {
   'ఒకటి': 1, 'రెండు': 2, 'మూడు': 3, 'నాలుగు': 4, 'ఐదు': 5, 'పది': 10, 'ఇరవై': 20, 'ముప్పై': 30, 'నలభై': 40, 'యాభై': 50, 'వంద': 100,
 };
 
+// Spoken numbers in Latin script (Sarvam translit, English): "chhah sau pachaas" / "aaru vandala yaabhai" /
+// "six fifty" -> 650, "C two" -> C 2. Spelling variants are folded (aa->a, ee->i, oo->u, hh->h, bh->b).
+const canon = (w) => w.replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/hh/g, 'h').replace(/bh/g, 'b');
+const ROMAN_NUMS = Object.fromEntries(Object.entries({
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
+  ek: 1, do: 2, teen: 3, tin: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhah: 6, chah: 6, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, gyarah: 11, barah: 12, pandrah: 15,
+  bees: 20, bis: 20, pachchees: 25, pachis: 25, tees: 30, chalis: 40, chaalees: 40, pachaas: 50, pachas: 50, saath: 60,
+  okati: 1, rendu: 2, moodu: 3, mudu: 3, naalugu: 4, nalugu: 4, aidu: 5, aaru: 6, edu: 7, enimidi: 8, tommidi: 9, padi: 10, iravai: 20, muppai: 30, nalabhai: 40, yaabhai: 50, yabai: 50,
+}).map(([k, v]) => [canon(k), v]));
+const HUNDREDS = new Set(['hundred', 'sau', 'vandala', 'vandalu', 'vanda'].map(canon));
+// common words that are also numbers: convert only next to a unit, a hundred word or another number
+const AMBIGUOUS = new Set(['do', 'ek', 'nau', 'sat', 'char', 'tin', 'one'].map(canon));
+
+function spokenNumbers(text) {
+  const tk = text.split(' ');
+  const out = [];
+  const val = (w) => ROMAN_NUMS[canon(w || '')];
+  const isH = (w) => HUNDREDS.has(canon(w || ''));
+  for (let i = 0; i < tk.length;) {
+    if (val(tk[i]) == null && !isH(tk[i])) { out.push(tk[i++]); continue; }
+    let j = i, total = 0, cur = 0, hundred = false;
+    while (j < tk.length) {
+      if (isH(tk[j])) { total += (cur || 1) * 100; cur = 0; hundred = true; j++; continue; }
+      const v = val(tk[j]);
+      if (v == null) break;
+      if (!cur) cur = v;
+      else if (!hundred && cur < 10 && v >= 10) cur = cur * 100 + v; // "six fifty"
+      else if (cur >= 20 && cur % 10 === 0 && v < 10) cur += v; // "twenty five"
+      else break;
+      j++;
+    }
+    const next = tk[j];
+    if (j - i === 1 && AMBIGUOUS.has(canon(tk[i])) && !UNIT_WORDS.includes(next) && !/^[a-d]$/.test(tk[i - 1] || '')) { out.push(tk[i++]); continue; }
+    out.push(String(total + cur));
+    i = j;
+  }
+  return out.join(' ');
+}
+
 export function normalize(s) {
   let t = String(s || '').normalize('NFC').toLowerCase();
   t = t.replace(/[०-९౦-౯]/g, (d) => DIGITS[d]);
   for (const [p, n] of NUM_PHRASES) t = t.split(p).join(n);
   t = t.replace(/[?!,.।؟"'’:;()]/g, ' ').replace(/-/g, ' ');
+  t = spokenNumbers(t.replace(/\s+/g, ' ').trim());
   // "b 3" -> "b3", "बी 3" style rack letters are rare; Chrome usually writes "B3"
   t = t.replace(/\b([a-d])\s+([1-6])\b/g, '$1$2');
   return t.replace(/\s+/g, ' ').trim();
@@ -57,7 +97,7 @@ export const isYes = (text) => hasKw(normalize(text), YES) && !isNo(text);
 export const isNo = (text) => hasKw(normalize(text), NO);
 export const isUndo = (text) => hasKw(normalize(text), KW.undo);
 
-const STOP = new Set(['hain', 'kyaa', 'men', 'undhi', 'lo', 'hai', 'he', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'me', 'main', 'par', 'pe', 'ne', 'kya', 'diya', 'kiya', 'kar', 'karo', 'do', 'the', 'is', 'of', 'to', 'in', 'from', 'a', 'an', 'please', 'bhai', 'ji', 'rack', 'shelf', 'number', 'strip', 'strips', 'patta', 'patte', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'goli', 'tablet', 'tablets', 'medicine', 'dawai', 'dawa', 'undi', 'unnayi', 'lo', 'ni', 'nu', 'ఉంది', 'లో', 'ని', 'రాక్', 'ర్యాక్', 'స్ట్రిప్', 'స్ట్రిప్స్', 'है', 'का', 'की', 'के', 'को', 'से', 'में', 'पर', 'ने', 'क्या', 'दिया', 'किया', 'रैक', 'शेल्फ', 'स्ट्रिप', 'पत्ता', 'पत्ते', 'दवाई', 'दवा', 'fridge', 'फ्रिज', 'ఫ్రిజ్', 'counter', 'drawer', 'काउंटर', 'ड्रॉअर']);
+const STOP = new Set(['raik', 'raak', 'rek', 'raick', 'hain', 'kyaa', 'men', 'undhi', 'lo', 'hai', 'he', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'me', 'main', 'par', 'pe', 'ne', 'kya', 'diya', 'kiya', 'kar', 'karo', 'do', 'the', 'is', 'of', 'to', 'in', 'from', 'a', 'an', 'please', 'bhai', 'ji', 'rack', 'shelf', 'number', 'strip', 'strips', 'patta', 'patte', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'goli', 'tablet', 'tablets', 'medicine', 'dawai', 'dawa', 'undi', 'unnayi', 'lo', 'ni', 'nu', 'ఉంది', 'లో', 'ని', 'రాక్', 'ర్యాక్', 'స్ట్రిప్', 'స్ట్రిప్స్', 'है', 'का', 'की', 'के', 'को', 'से', 'में', 'पर', 'ने', 'क्या', 'दिया', 'किया', 'रैक', 'शेल्फ', 'स्ट्रिप', 'पत्ता', 'पत्ते', 'दवाई', 'दवा', 'fridge', 'फ्रिज', 'ఫ్రిజ్', 'counter', 'drawer', 'काउंटर', 'ड्रॉअर']);
 const UNIT_WORDS = ['strip', 'strips', 'patta', 'patte', 'पत्ता', 'पत्ते', 'स्ट्रिप', 'స్ట్రిప్', 'స్ట్రిప్స్', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'vial', 'vials', 'sachet', 'sachets'];
 
 export function extractRacks(text) {
