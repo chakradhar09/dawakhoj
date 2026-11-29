@@ -4,10 +4,10 @@ Voice-first stock and rack locator for small Indian pharmacies. Staff ask "Dolo 
 
 One web app, two layouts from the same URL:
 
-- **Phone (voice):** language picker (हिंदी / తెలుగు / English), big hold-or-tap mic (auto-stops after 1.5 s of silence), live transcript, answer card, spoken reply. A typed box goes through the same pipeline.
-- **Desktop (inventory):** rack map A1–D6 + Fridge + Counter drawer (the rack of the last voice query is highlighted live), "Expiring in 60 days" and "Low stock" panels, searchable/sortable table, add/edit form, CSV import/export.
+- **Phone (voice):** language switch (हिंदी / తెలుగు / English), the answer shown like a shelf tag with a huge rack code, and one big mic button at the bottom (hold, or tap once; it stops 1.5 s after you go quiet). Example questions to tap before the first one, a typed box as a backup, large Yes / No buttons for anything that changes stock.
+- **Desktop (inventory):** rack map A1–D6 + Fridge + Counter drawer (the rack of the last question lights up), "Expiring in 60 days" and "Below reorder level" lists, searchable and sortable stock table, add/edit form, CSV import/export, and the same voice panel on the right.
 
-Both views update live over Server-Sent Events. Wide screens (≥1024 px) show voice and inventory side by side; phones get Voice / Stock tabs.
+Both views update live. Screens of 1024 px and wider show inventory and voice side by side; phones get Ask / Stock tabs. Design notes: [DESIGN.md](DESIGN.md).
 
 ## Quick start (one command)
 

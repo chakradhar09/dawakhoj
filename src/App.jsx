@@ -1,7 +1,15 @@
 import { useEffect, useState, useCallback } from 'react';
-import { api, getToken, setToken, subscribe } from './api.js';
-import VoicePanel from './VoicePanel.jsx';
+import { LogOut } from 'lucide-react';
+import { api, getToken, setToken, subscribe, prefs } from './api.js';
+import VoicePanel, { LANGS } from './VoicePanel.jsx';
 import Inventory from './Inventory.jsx';
+import { t } from './i18n.js';
+
+const Wordmark = ({ className = '' }) => (
+  <span className={`font-extrabold tracking-tight ${className}`} style={{ fontStretch: '75%' }}>
+    Dawa<span className="text-chem">Khoj</span>
+  </span>
+);
 
 function Login() {
   const [email, setEmail] = useState('');
@@ -18,22 +26,28 @@ function Login() {
       location.reload();
     } catch (x) { setErr(x.message); }
   }
+  const field = 'mt-1 w-full rounded-xl border-2 border-line bg-tag px-3 py-3 text-lg focus:border-chem focus-visible:outline-none';
   return (
     <main className="min-h-dvh grid place-items-center p-4">
-      <form onSubmit={submit} className="w-full max-w-sm bg-white rounded-2xl shadow p-6 space-y-4">
-        <h1 className="text-3xl font-bold text-teal-800">DawaKhoj</h1>
-        <p className="text-slate-600">Shop login</p>
-        {demoPin && <p className="rounded-lg bg-teal-50 border border-teal-200 p-3 text-teal-900">Demo mode: use any email and PIN <b>{demoPin}</b>.</p>}
-        <label className="block">
-          <span className="text-sm font-medium">Email</span>
-          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 text-lg" />
-        </label>
-        <label className="block">
-          <span className="text-sm font-medium">Shop PIN</span>
-          <input type="password" inputMode="numeric" required autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 text-lg" />
-        </label>
-        {err && <p role="alert" className="text-red-700 font-medium">{err}</p>}
-        <button className="w-full rounded-xl bg-teal-700 text-white text-xl font-semibold py-4 hover:bg-teal-800">Log in</button>
+      <form onSubmit={submit} className="w-full max-w-sm rounded-xl bg-tag border border-line overflow-hidden shadow-[0_4px_16px_-8px_rgb(14_31_24/0.3)]">
+        <div className="h-2 bg-chem" />
+        <div className="p-6 flex flex-col gap-4">
+          <div>
+            <Wordmark className="text-4xl" />
+            <p className="text-ink-2 mt-1">Ask where a medicine is. Hear the rack.</p>
+          </div>
+          {demoPin && <p className="rounded-xl bg-chem-wash px-3 py-2.5 text-ink">Demo shop: use any email and PIN <b className="tag-num">{demoPin}</b>.</p>}
+          <label className="block">
+            <span className="font-medium">Email</span>
+            <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+          </label>
+          <label className="block">
+            <span className="font-medium">Shop PIN</span>
+            <input type="password" inputMode="numeric" required autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value)} className={field} />
+          </label>
+          {err && <p role="alert" className="rounded-xl bg-out-wash text-out px-3 py-2">{err}</p>}
+          <button className="rounded-xl bg-chem text-tag text-xl font-bold py-4 active:bg-chem-dark">Open the shop</button>
+        </div>
       </form>
     </main>
   );
@@ -45,48 +59,56 @@ export default function App() {
   const [highlight, setHighlight] = useState(null);
   const [live, setLive] = useState(false);
   const wide = useWide();
-  const [tab, setTab] = useState('voice');
+  const [tab, setTab] = useState('ask');
+  const [lang, setLangState] = useState(() => prefs.get('dawakhoj.lang') || 'hi-IN');
+  const setLang = (c) => { setLangState(c); prefs.set('dawakhoj.lang', c); };
+  const k = (LANGS.find((l) => l.code === lang) || LANGS[0]).key;
 
   const load = useCallback(() => api('/api/items').then(setItems).catch(() => {}), []);
   useEffect(() => {
     if (!getToken()) return;
     api('/api/meta').then(setMeta).catch(() => {});
     load();
-    const off = subscribe((e) => {
+    return subscribe((e) => {
       setLive(true);
       if (e.type === 'items') load();
       if (e.type === 'highlight') setHighlight({ rack: e.rack, at: Date.now() });
     });
-    return off;
   }, [load]);
 
   if (!getToken()) return <Login />;
 
-  const showVoice = wide || tab === 'voice';
-  const showInv = wide || tab === 'inventory';
+  const voice = <VoicePanel wide={wide} sarvam={meta?.sarvam} lang={lang} setLang={setLang} onHighlight={(rack) => rack && setHighlight({ rack, at: Date.now() })} />;
+  const inventory = <Inventory items={items} highlight={highlight} reload={load} racks={meta?.racks || []} />;
+
   return (
-    <div className="min-h-dvh flex flex-col">
-      <header className="bg-teal-800 text-white px-4 py-3 flex items-center gap-3 flex-wrap">
-        <h1 className="text-2xl font-bold">DawaKhoj</h1>
-        <span className={`text-xs rounded-full px-2 py-0.5 ${live ? 'bg-emerald-500' : 'bg-slate-500'}`}>{live ? 'Live' : 'Connecting…'}</span>
-        {meta && <span className="text-xs text-teal-100">{meta.sarvam ? 'Voice: Sarvam AI' : 'Voice: browser'}</span>}
+    <div className={`${wide || tab === 'ask' ? 'h-dvh' : 'min-h-dvh'} flex flex-col`}>
+      <header className="bg-tag border-b border-line px-4 py-2.5 flex items-center gap-3">
+        <h1><Wordmark className="text-2xl" /></h1>
+        <span className="flex items-center gap-1.5 text-sm text-ink-2" title={live ? 'Phone and desktop are in sync' : 'Connecting to the shop'}>
+          <span className={`size-2.5 rounded-full ${live ? 'bg-chem' : 'bg-line'}`} />{live ? 'Live' : 'Connecting'}
+        </span>
         {!wide && (
-          <nav className="ml-auto flex rounded-lg overflow-hidden border border-teal-300" aria-label="View">
-            {['voice', 'inventory'].map((t) => (
-              <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} className={`px-4 py-2 text-base font-semibold ${tab === t ? 'bg-white text-teal-800' : 'text-white'}`}>
-                {t === 'voice' ? 'Voice' : 'Stock'}
+          <nav className="ml-auto grid grid-cols-2 rounded-xl border border-line p-1 gap-1 bg-ground" aria-label="View">
+            {['ask', 'stock'].map((v) => (
+              <button key={v} onClick={() => setTab(v)} aria-pressed={tab === v}
+                className={`rounded-lg px-3 py-2 font-semibold whitespace-nowrap ${tab === v ? 'bg-ink text-tag' : 'text-ink-2'}`}>
+                {t(k, v === 'ask' ? 'tabAsk' : 'tabStock')}
               </button>
             ))}
           </nav>
         )}
-        <button onClick={() => { setToken(null); location.reload(); }} className={`${wide ? 'ml-auto' : ''} text-sm underline text-teal-100`}>
-          Log out{meta?.user ? ` (${meta.user})` : ''}
+        <button onClick={() => { setToken(null); location.reload(); }} aria-label="Log out"
+          className={`${wide ? 'ml-auto' : ''} inline-flex items-center gap-2 rounded-lg px-2 py-2 text-ink-2 hover:bg-ground`}>
+          {wide && meta?.user && <span className="text-sm">{meta.user}</span>}<LogOut className="size-5" aria-hidden />
         </button>
       </header>
-      <div className={`flex-1 ${wide ? 'grid grid-cols-[380px_1fr]' : 'flex flex-col'}`}>
-        {showVoice && <VoicePanel wide={wide} sarvam={meta?.sarvam} onHighlight={(rack) => rack && setHighlight({ rack, at: Date.now() })} />}
-        {showInv && <Inventory items={items} highlight={highlight} reload={load} racks={meta?.racks || []} />}
-      </div>
+      {wide ? (
+        <main className="flex-1 min-h-0 grid grid-cols-[1fr_400px]">
+          <div className="min-h-0 overflow-y-auto">{inventory}</div>
+          <div className="min-h-0 flex">{voice}</div>
+        </main>
+      ) : <main className="flex-1 min-h-0 flex flex-col">{tab === 'ask' ? voice : inventory}</main>}
     </div>
   );
 }

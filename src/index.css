@@ -1,5 +1,48 @@
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/noto-sans-devanagari";
+@import "@fontsource-variable/noto-sans-telugu";
 @import "tailwindcss";
 
-@keyframes pulse-ring { 0%,100% { box-shadow: 0 0 0 0 rgb(250 204 21 / .9); } 50% { box-shadow: 0 0 0 10px rgb(250 204 21 / 0); } }
-.rack-hit { animation: pulse-ring 1.2s ease-in-out 4; }
-@media (prefers-reduced-motion: reduce) { .rack-hit { animation: none; } }
+/* Shelf-tag world: white tag stock on pale shelving, ink-black condensed rack codes,
+   chemist green for actions, highlighter yellow for "this rack", amber = expiry, red = none left. */
+@theme {
+  --font-sans: "Archivo Variable", "Noto Sans Devanagari Variable", "Noto Sans Telugu Variable", system-ui, sans-serif;
+  --color-ground: #e6ece9;
+  --color-tag: #ffffff;
+  --color-ink: #0e1f18;
+  --color-ink-2: #3c4f46;
+  --color-line: #c3cec8;
+  --color-chem: #00754a;
+  --color-chem-dark: #005a39;
+  --color-chem-wash: #e3f3ec;
+  --color-mark: #ffd43b;
+  --color-amber: #8f4c00;
+  --color-amber-wash: #fff1d1;
+  --color-out: #b3261e;
+  --color-out-wash: #fde9e7;
+}
+
+html { background: var(--color-ground); color: var(--color-ink); -webkit-tap-highlight-color: transparent; }
+body { font-family: var(--font-sans); font-variation-settings: normal; }
+::selection { background: var(--color-mark); color: var(--color-ink); }
+input, textarea { caret-color: var(--color-chem); }
+:focus-visible { outline: 3px solid var(--color-chem); outline-offset: 2px; border-radius: 6px; }
+* { scrollbar-color: var(--color-line) transparent; scrollbar-width: thin; }
+
+/* rack codes and other "printed on the tag" numbers */
+.tag-code { font-stretch: 62%; font-weight: 800; letter-spacing: -0.02em; word-spacing: 0.2em; line-height: 0.9; font-variant-numeric: tabular-nums; }
+.tag-num { font-variant-numeric: tabular-nums; }
+
+/* the one authored motion: the rack the last question named flashes like a highlighter stroke */
+@keyframes mark-in { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+.rack-mark {
+  background-image: linear-gradient(var(--color-mark), var(--color-mark));
+  background-repeat: no-repeat;
+  animation: mark-in 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes listen { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+.listen-bar { transform-origin: bottom; animation: listen 900ms ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .rack-mark { animation: none; background-size: 100% 100%; }
+  .listen-bar { animation: none; transform: scaleY(0.7); }
+}
