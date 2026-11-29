@@ -26,7 +26,7 @@ function Login() {
       location.reload();
     } catch (x) { setErr(x.message); }
   }
-  const field = 'mt-1 w-full rounded-xl border-2 border-line bg-tag px-3 py-3 text-lg focus:border-chem focus-visible:outline-none';
+  const field = 'mt-1 w-full rounded-xl border-2 border-ink-2/70 bg-tag px-3 py-3 text-lg focus:border-chem focus-visible:outline-none';
   return (
     <main className="min-h-dvh grid place-items-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-xl bg-tag border border-line overflow-hidden shadow-[0_4px_16px_-8px_rgb(14_31_24/0.3)]">
@@ -60,9 +60,13 @@ export default function App() {
   const [live, setLive] = useState(false);
   const wide = useWide();
   const [tab, setTab] = useState('ask');
-  const [lang, setLangState] = useState(() => prefs.get('dawakhoj.lang') || 'hi-IN');
-  const setLang = (c) => { setLangState(c); prefs.set('dawakhoj.lang', c); };
-  const k = (LANGS.find((l) => l.code === lang) || LANGS[0]).key;
+  // reply = screen + spoken answer; speak = what the mic listens for ('same' follows reply)
+  const [reply, setReplyState] = useState(() => prefs.get('dawakhoj.reply') || prefs.get('dawakhoj.lang') || 'hi-IN');
+  // 'auto' = Sarvam detects the spoken language; without a Sarvam key the panel falls back to the reply language
+  const [speak, setSpeakState] = useState(() => prefs.get('dawakhoj.speak') || 'auto');
+  const setReply = (c) => { setReplyState(c); prefs.set('dawakhoj.reply', c); };
+  const setSpeak = (c) => { setSpeakState(c); prefs.set('dawakhoj.speak', c); };
+  const k = (LANGS.find((l) => l.code === reply) || LANGS[0]).key;
 
   const load = useCallback(() => api('/api/items').then(setItems).catch(() => {}), []);
   useEffect(() => {
@@ -78,7 +82,7 @@ export default function App() {
 
   if (!getToken()) return <Login />;
 
-  const voice = <VoicePanel wide={wide} sarvam={meta?.sarvam} lang={lang} setLang={setLang} onHighlight={(rack) => rack && setHighlight({ rack, at: Date.now() })} />;
+  const voice = <VoicePanel wide={wide} sarvam={meta?.sarvam} reply={reply} setReply={setReply} speak={speak} setSpeak={setSpeak} onHighlight={(rack) => rack && setHighlight({ rack, at: Date.now() })} />;
   const inventory = <Inventory items={items} highlight={highlight} reload={load} racks={meta?.racks || []} />;
 
   return (
@@ -86,20 +90,20 @@ export default function App() {
       <header className="bg-tag border-b border-line px-4 py-2.5 flex items-center gap-3">
         <h1><Wordmark className="text-2xl" /></h1>
         <span className="flex items-center gap-1.5 text-sm text-ink-2" title={live ? 'Phone and desktop are in sync' : 'Connecting to the shop'}>
-          <span className={`size-2.5 rounded-full ${live ? 'bg-chem' : 'bg-line'}`} />{live ? 'Live' : 'Connecting'}
+          <span className={`size-2.5 rounded-full ${live ? 'bg-chem' : 'bg-ink-2'}`} />{t(k, live ? 'live' : 'connecting')}
         </span>
         {!wide && (
           <nav className="ml-auto grid grid-cols-2 rounded-xl border border-line p-1 gap-1 bg-ground" aria-label="View">
             {['ask', 'stock'].map((v) => (
               <button key={v} onClick={() => setTab(v)} aria-pressed={tab === v}
-                className={`rounded-lg px-3 py-2 font-semibold whitespace-nowrap ${tab === v ? 'bg-ink text-tag' : 'text-ink-2'}`}>
+                className={`rounded-lg px-3 py-2.5 font-semibold whitespace-nowrap ${tab === v ? 'bg-ink text-tag' : 'text-ink-2'}`}>
                 {t(k, v === 'ask' ? 'tabAsk' : 'tabStock')}
               </button>
             ))}
           </nav>
         )}
         <button onClick={() => { setToken(null); location.reload(); }} aria-label="Log out"
-          className={`${wide ? 'ml-auto' : ''} inline-flex items-center gap-2 rounded-lg px-2 py-2 text-ink-2 hover:bg-ground`}>
+          className={`${wide ? 'ml-auto' : ''} inline-flex items-center gap-2 rounded-lg p-3 text-ink-2 hover:bg-ground`}>
           {wide && meta?.user && <span className="text-sm">{meta.user}</span>}<LogOut className="size-5" aria-hidden />
         </button>
       </header>

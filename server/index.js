@@ -180,7 +180,7 @@ app.post('/api/stt', async (req, res) => {
   if (!sarvamEnabled()) return res.status(503).json({ error: 'Sarvam key not set' });
   if (!req.body?.length) return res.status(400).json({ error: 'No audio' });
   try {
-    res.json({ transcript: await speechToText(req.body, req.get('content-type'), req.query.lang) });
+    res.json(await speechToText(req.body, req.get('content-type'), req.query.lang));
   } catch (e) {
     console.warn('[stt]', e.message);
     res.status(502).json({ error: 'Speech service not reachable' });

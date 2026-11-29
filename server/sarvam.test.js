@@ -20,15 +20,23 @@ const { handleUtterance } = await import('./voice.js');
 seedIfEmpty();
 
 test('STT posts saaras:v4 translit with the key header', async () => {
-  reply = () => ({ status: 200, json: { transcript: ' dolo 650 kahan hai ' } });
+  reply = () => ({ status: 200, json: { transcript: ' dolo 650 kahan hai ', language_code: 'hi-IN' } });
   const t = await speechToText(Buffer.from('fake'), 'audio/webm;codecs=opus', 'hi-IN');
-  assert.equal(t, 'dolo 650 kahan hai');
+  assert.equal(t.transcript, 'dolo 650 kahan hai');
   const { url, init } = calls[0];
   assert.equal(url, 'https://api.sarvam.ai/speech-to-text');
   assert.equal(init.headers['api-subscription-key'], 'test-key');
   assert.equal(init.body.get('model'), 'saaras:v4');
   assert.equal(init.body.get('mode'), 'translit');
   assert.equal(init.body.get('language_code'), 'hi-IN');
+  assert.equal(t.language, 'hi-IN');
+});
+
+test('STT auto-detect sends language_code unknown', async () => {
+  reply = () => ({ status: 200, json: { transcript: 'dolo 650 ekkada undi', language_code: 'te-IN' } });
+  const t = await speechToText(Buffer.from('fake'), 'audio/webm', 'unknown');
+  assert.equal(calls[0].init.body.get('language_code'), 'unknown');
+  assert.equal(t.language, 'te-IN');
 });
 
 test('TTS uses bulbul:v4-flash with a Telugu voice and decodes base64', async () => {

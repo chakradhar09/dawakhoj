@@ -6,8 +6,8 @@ export const RxBadge = ({ big }) => (
 );
 
 export const daysTo = (iso) => (iso ? Math.ceil((new Date(iso) - Date.now()) / 864e5) : Infinity);
-export const expiryLabel = (iso) =>
-  iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
+export const expiryLabel = (iso, lang = 'en') =>
+  iso ? new Date(iso).toLocaleDateString(`${lang}-IN`, { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
 
 /** expired / soon (≤60 days) / ok */
 export const expiryState = (iso) => { const d = daysTo(iso); return d < 0 ? 'expired' : d <= 60 ? 'soon' : 'ok'; };

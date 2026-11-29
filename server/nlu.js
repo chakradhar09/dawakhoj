@@ -45,6 +45,7 @@ function spokenNumbers(text) {
     let j = i, total = 0, cur = 0, hundred = false;
     while (j < tk.length) {
       if (isH(tk[j])) { total += (cur || 1) * 100; cur = 0; hundred = true; j++; continue; }
+      if (hundred && (tk[j] === 'and' || tk[j] === 'aur') && val(tk[j + 1]) != null) { j++; continue; } // "six hundred and fifty"
       const v = val(tk[j]);
       if (v == null) break;
       if (!cur) cur = v;

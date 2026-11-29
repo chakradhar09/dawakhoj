@@ -24,7 +24,7 @@ async function call(path, init, timeoutMs) {
   return res.json();
 }
 
-/** Audio clip -> Latin-script transcript (mode translit), so one romanized keyword list covers hi/te/en. */
+/** Audio clip -> { transcript (Latin script, mode translit), language (detected BCP-47 code or null) }. */
 export async function speechToText(audio, mimeType, lang) {
   const form = new FormData();
   const ext = /ogg/.test(mimeType) ? 'ogg' : /mp4|m4a|aac/.test(mimeType) ? 'm4a' : /wav/.test(mimeType) ? 'wav' : 'webm';
@@ -34,7 +34,7 @@ export async function speechToText(audio, mimeType, lang) {
   // 'unknown' = Sarvam auto-detects the spoken language (the "I speak: Auto" setting)
   form.append('language_code', lang === 'unknown' ? 'unknown' : langCode(lang));
   const r = await call('/speech-to-text', { method: 'POST', body: form }, 15000);
-  return String(r.transcript || '').trim();
+  return { transcript: String(r.transcript || '').trim(), language: r.language_code || null };
 }
 
 /** Reply text -> MP3 bytes (bulbul:v4-flash). */

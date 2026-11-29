@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Plus, Download, Upload, Pencil, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { api, getToken } from './api.js';
 import { RxBadge, daysTo, expiryLabel, expiryState, stockState } from './ui.jsx';
@@ -8,6 +8,8 @@ const COLS = [
   ['qty', 'Stock'], ['expiry', 'Expiry'], ['updated_at', 'Updated'],
 ];
 const EMPTY = { brand: '', salt: '', strength: '', form: 'tablet', unit: 'strip', rack: 'A1', shelf: 1, qty: 0, reorder: 5, expiry: '', rx: 0, aliases: '' };
+// sqlite datetime('now') is UTC without a zone
+const when = (s) => (s ? new Date(`${s.replace(' ', 'T')}Z`).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 const groupBy = (xs, f) => xs.reduce((m, x) => ((m[f(x)] ||= []).push(x), m), {});
 
 export default function Inventory({ items, highlight, reload, racks }) {
@@ -16,7 +18,9 @@ export default function Inventory({ items, highlight, reload, racks }) {
   const [rackOpen, setRackOpen] = useState(null);
   const [edit, setEdit] = useState(null);
   const [msg, setMsg] = useState('');
+  const [changes, setChanges] = useState([]);
   const fileRef = useRef();
+  useEffect(() => { api('/api/changes').then(setChanges).catch(() => {}); }, [items]);
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -79,8 +83,22 @@ export default function Inventory({ items, highlight, reload, racks }) {
           </div>
         </div>
         <div className="grid sm:grid-cols-2 xl:grid-cols-1 gap-4 content-start">
-          <Panel title="Expiring in 60 days" count={expiring.length} items={expiring} right={(i) => <span className={`tag-num ${expiryState(i.expiry) === 'expired' ? 'text-out font-bold' : 'text-amber font-semibold'}`}>{expiryLabel(i.expiry)}</span>} />
-          <Panel title="Below reorder level" count={low.length} items={low} right={(i) => <span className="tag-num"><b className={i.qty === 0 ? 'text-out' : 'text-amber'}>{i.qty}</b><span className="text-ink-2"> of {i.reorder}</span></span>} />
+          <Panel title="Expired or expiring in 60 days" count={expiring.length} items={expiring} right={(i) => expiryState(i.expiry) === 'expired'
+            ? <span className="tag-num text-out font-bold">Expired {expiryLabel(i.expiry)}</span>
+            : <span className="tag-num text-amber font-semibold">{expiryLabel(i.expiry)}</span>} />
+          <Panel title="Below reorder level" count={low.length} items={low} right={(i) => <span className="tag-num"><b className={i.qty === 0 ? 'text-out' : 'text-amber'}>{i.qty === 0 ? 'None' : i.qty}</b><span className="text-ink-2"> of {i.reorder}</span></span>} />
+          <div className="rounded-lg border border-line bg-tag sm:col-span-2 xl:col-span-1">
+            <h3 className="px-3 pt-2.5 pb-1.5 font-bold">Recent changes</h3>
+            <ul tabIndex={0} aria-label="Recent changes" className="max-h-44 overflow-y-auto divide-y divide-line/70 text-sm">
+              {changes.slice(0, 15).map((c) => (
+                <li key={c.id} className={`px-3 py-1.5 flex justify-between gap-3 ${c.undone && c.source !== 'undo' ? 'text-ink-2 line-through' : ''}`}>
+                  <span>{c.summary} <span className="text-ink-2 no-underline">({c.source})</span></span>
+                  <span className="text-ink-2 whitespace-nowrap tag-num">{when(c.at)}</span>
+                </li>
+              ))}
+              {!changes.length && <li className="px-3 py-2 text-ink-2">No changes yet. Voice and desktop edits show up here.</li>}
+            </ul>
+          </div>
         </div>
       </div>
 
@@ -128,9 +146,10 @@ export default function Inventory({ items, highlight, reload, racks }) {
                     <td className="px-3 py-2 tag-num">{i.shelf}</td>
                     <td className="px-3 py-2 whitespace-nowrap tag-num">
                       <b className={st === 'out' ? 'text-out' : st === 'low' ? 'text-amber' : ''}>{i.qty}</b> <span className="text-ink-2">{i.unit}s</span>
+                      {st !== 'ok' && <span className={`ml-1.5 text-xs font-semibold ${st === 'out' ? 'text-out' : 'text-amber'}`}>{st === 'out' ? 'out' : 'low'}</span>}
                     </td>
-                    <td className={`px-3 py-2 whitespace-nowrap tag-num ${ex === 'expired' ? 'text-out font-bold' : ex === 'soon' ? 'text-amber font-semibold' : ''}`}>{expiryLabel(i.expiry)}</td>
-                    <td className="px-3 py-2 text-xs text-ink-2 whitespace-nowrap tag-num">{i.updated_at?.slice(0, 16)}</td>
+                    <td className={`px-3 py-2 whitespace-nowrap tag-num ${ex === 'expired' ? 'text-out font-bold' : ex === 'soon' ? 'text-amber font-semibold' : ''}`}>{ex === 'expired' && 'Expired '}{expiryLabel(i.expiry)}</td>
+                    <td className="px-3 py-2 text-xs text-ink-2 whitespace-nowrap tag-num">{when(i.updated_at)}</td>
                     <td className="px-2 py-1"><button onClick={() => setEdit(i)} aria-label={`Edit ${i.brand}`} className="rounded-md p-2 text-ink-2 hover:bg-ground hover:text-ink"><Pencil className="size-4" aria-hidden /></button></td>
                   </tr>
                 );

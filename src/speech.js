@@ -22,17 +22,17 @@ function listenBrowser({ lang, onInterim, onFinal, onError, onEnd }) {
   rec.interimResults = true;
   // Chrome on Android repeats results in continuous mode; single-shot already stops on silence there.
   rec.continuous = !ANDROID;
-  let text = '', silence, sent = false;
+  let text = '', silence, sent = false, failed = false;
   const arm = () => { clearTimeout(silence); silence = setTimeout(() => rec.stop(), SILENCE_MS); };
   rec.onresult = (e) => {
     text = Array.from(e.results).map((r) => r[0].transcript).join(' ').trim();
     onInterim?.(text);
     arm();
   };
-  rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') onError?.(e.error); };
+  rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') { failed = true; onError?.(e.error); } };
   rec.onend = () => {
     clearTimeout(silence);
-    if (text && !sent) { sent = true; onFinal?.(text); }
+    if (text && !sent) { sent = true; onFinal?.(text); } else if (!text && !failed) onError?.('no-speech');
     onEnd?.();
   };
   rec.onstart = arm;
@@ -40,8 +40,9 @@ function listenBrowser({ lang, onInterim, onFinal, onError, onEnd }) {
   return () => { clearTimeout(silence); try { rec.stop(); } catch { /* already stopped */ } };
 }
 
-// ponytail: RMS thresholds tuned by ear for a phone at arm's length; raise SPEECH_RMS if shop noise triggers it
-const SPEECH_RMS = 0.03, QUIET_RMS = 0.018, MAX_MS = 12000, NO_SPEECH_MS = 6000;
+// ponytail: RMS thresholds tuned by ear for a phone at arm's length; the first 300 ms measure the shop's noise
+// floor and raise both thresholds above it, so counter chatter does not keep the mic open for 12 s.
+const SPEECH_RMS = 0.03, QUIET_RMS = 0.018, CALIBRATE_MS = 300, MAX_MS = 12000, NO_SPEECH_MS = 6000;
 
 function listenSarvam({ lang, onFinal, onError, onEnd, onState }) {
   let stopped = false, rec, stream, ctx, timer;
@@ -66,11 +67,11 @@ function listenSarvam({ lang, onFinal, onError, onEnd, onState }) {
     rec.onstop = async () => {
       cleanup();
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      if (!heard || blob.size < 2000) { onEnd?.(); return; }
+      if (!heard || blob.size < 2000) { onError?.('no-speech'); onEnd?.(); return; }
       onState?.('thinking');
       try {
-        const { transcript } = await api(`/api/stt?lang=${lang}`, { method: 'POST', raw: blob });
-        if (transcript) onFinal?.(transcript); else onError?.('no-speech');
+        const { transcript, language } = await api(`/api/stt?lang=${lang}`, { method: 'POST', raw: blob });
+        if (transcript) onFinal?.(transcript, language); else onError?.('no-speech');
       } catch (e) { onError?.(`stt: ${e.message}`); }
       onEnd?.();
     };
@@ -81,12 +82,14 @@ function listenSarvam({ lang, onFinal, onError, onEnd, onState }) {
     ctx.createMediaStreamSource(stream).connect(an);
     const buf = new Float32Array(an.fftSize);
     const t0 = Date.now();
-    let heard = false, quietSince = 0;
+    let heard = false, quietSince = 0, floorSum = 0, floorN = 0, speechAt = SPEECH_RMS, quietAt = QUIET_RMS;
     timer = setInterval(() => {
       an.getFloatTimeDomainData(buf);
       const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
       const now = Date.now();
-      if (rms > SPEECH_RMS) { heard = true; quietSince = 0; } else if (heard && rms < QUIET_RMS) quietSince ||= now;
+      if (now - t0 < CALIBRATE_MS) { floorSum += rms; floorN++; return; }
+      if (floorN) { const f = floorSum / floorN; speechAt = Math.max(SPEECH_RMS, f * 2.5); quietAt = Math.max(QUIET_RMS, f * 1.5); floorN = 0; }
+      if (rms > speechAt) { heard = true; quietSince = 0; } else if (heard && rms < quietAt) quietSince ||= now;
       if ((heard && quietSince && now - quietSince > SILENCE_MS) || now - t0 > MAX_MS || (!heard && now - t0 > NO_SPEECH_MS)) stop();
     }, 100);
     rec.start();

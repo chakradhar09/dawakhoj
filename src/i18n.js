@@ -24,15 +24,40 @@ const S = {
   tabAsk: { hi: 'पूछें', te: 'అడగండి', en: 'Ask' },
   tabStock: { hi: 'स्टॉक', te: 'స్టాక్', en: 'Stock' },
   noMic: { hi: 'यह ब्राउज़र सुन नहीं सकता। नीचे लिखकर पूछें, या Android पर Chrome में खोलें।', te: 'ఈ బ్రౌజర్ వినలేదు. కింద టైప్ చేయండి, లేదా Android లో Chrome లో తెరవండి.', en: 'This browser can’t listen. Type below, or open DawaKhoj in Chrome on Android.' },
-  micDenied: { hi: 'माइक की अनुमति नहीं मिली। ब्राउज़र में माइक चालू करें।', te: 'మైక్ అనుమతి లేదు. బ్రౌజర్‌లో మైక్ ఆన్ చేయండి.', en: 'Microphone blocked. Allow the mic for this site in the browser.' },
+  micDenied: { hi: 'माइक बंद है। ऊपर पते के पास ताले के निशान पर दबाएँ, फिर Microphone को Allow करें। तब तक लिखकर पूछें।', te: 'మైక్ ఆఫ్‌లో ఉంది. పైన అడ్రస్ దగ్గర తాళం గుర్తు నొక్కి Microphone ని Allow చేయండి. అప్పటివరకు టైప్ చేయండి.', en: 'Microphone is blocked. Tap the lock icon next to the address, then set Microphone to Allow. Until then, type your question.' },
   notHeard: { hi: 'कुछ सुनाई नहीं दिया। फिर से बोलिए।', te: 'ఏమీ వినిపించలేదు. మళ్ళీ చెప్పండి.', en: 'Didn’t hear anything. Try again.' },
   speechDown: { hi: 'आवाज़ सेवा नहीं मिली। लिखकर पूछें।', te: 'వాయిస్ సేవ అందుబాటులో లేదు. టైప్ చేయండి.', en: 'Speech service not reachable. Type your question instead.' },
+  replyIn: { hi: 'जवाब इस भाषा में', te: 'జవాబు ఈ భాషలో', en: 'Reply in' },
+  iSpeak: { hi: 'मैं बोलूँगा', te: 'నేను మాట్లాడే భాష', en: 'I speak' },
+  sameAsReply: { hi: 'जवाब वाली भाषा', te: 'జవాబు భాషే', en: 'Same as reply' },
+  autoDetect: { hi: 'अपने आप पहचानें', te: 'ఆటోమేటిక్‌గా గుర్తించు', en: 'Detect automatically' },
+  saved: { hi: 'सेव हो गया', te: 'సేవ్ అయింది', en: 'Saved' },
+  undone: { hi: 'वापस कर दिया', te: 'వెనక్కి తీసుకున్నాం', en: 'Undone' },
+  nothingChanged: { hi: 'कुछ नहीं बदला', te: 'ఏమీ మారలేదు', en: 'Nothing changed' },
+  wrongUndo: { hi: 'गलत है? वापस करें', te: 'తప్పా? వెనక్కి తీసుకోండి', en: 'Wrong? Undo' },
+  notSavedYet: { hi: 'अभी सेव नहीं हुआ', te: 'ఇంకా సేవ్ కాలేదు', en: 'Not saved yet' },
+  showExamples: { hi: 'ऐसे पूछिए', te: 'ఇలా అడగండి', en: 'What can I say?' },
+  listExpiring: { hi: '60 दिन में एक्सपायरी', te: '60 రోజుల్లో ఎక్స్‌పైరీ', en: 'Expiring in 60 days' },
+  listLow: { hi: 'रीऑर्डर लेवल से कम', te: 'రీఆర్డర్ స్థాయి కంటే తక్కువ', en: 'Below reorder level' },
+  left: { hi: 'बचे', te: 'మిగిలాయి', en: 'left' },
+  live: { hi: 'जुड़ा है', te: 'కనెక్ట్ అయింది', en: 'Live' },
+  connecting: { hi: 'जुड़ रहा है', te: 'కనెక్ట్ అవుతోంది', en: 'Connecting' },
+  sarvamOff: { hi: 'Sarvam key नहीं है, ब्राउज़र की आवाज़ इस्तेमाल हो रही है', te: 'Sarvam key లేదు, బ్రౌజర్ వాయిస్ వాడుతున్నాం', en: 'Sarvam key not set, using browser speech' },
+  micBusy: { hi: 'माइक किसी और ऐप में चल रहा है। उसे बंद करके फिर बोलिए।', te: 'మైక్ వేరే యాప్‌లో ఉంది. దాన్ని మూసి మళ్ళీ చెప్పండి.', en: 'The mic is busy in another app. Close it and try again.' },
+  netDown: { hi: 'इंटरनेट नहीं है। लिखकर पूछें या फिर कोशिश करें।', te: 'ఇంటర్నెట్ లేదు. టైప్ చేయండి లేదా మళ్ళీ ప్రయత్నించండి.', en: 'No internet connection. Type your question or try again.' },
 };
 
 export const EXAMPLES = {
-  hi: ['Dolo 650 kahan hai?', 'Azithral hai kya?', 'Kya expire hone wala hai?'],
-  te: ['Dolo 650 ekkada undi?', 'Azithral unda?', 'Takkuva stock emiti?'],
-  en: ['Where is Dolo 650?', 'Is Azithral in stock?', 'What is low on stock?'],
+  hi: ['Dolo 650 kahan hai?', 'Azithral hai kya?', 'Dolo 650 ke 20 strip B3 mein rakhe'],
+  te: ['Dolo 650 ekkada undi?', 'Azithral unda?', 'Dolo 650 20 strips B3 lo pettanu'],
+  en: ['Where is Dolo 650?', 'Is Azithral in stock?', 'Put 20 strips of Dolo 650 in B3'],
 };
+
+export const UNITS = {
+  en: { strip: 'strips', bottle: 'bottles', tube: 'tubes', vial: 'vials', sachet: 'sachets' },
+  hi: { strip: 'स्ट्रिप', bottle: 'बोतल', tube: 'ट्यूब', vial: 'वायल', sachet: 'पाउच' },
+  te: { strip: 'స్ట్రిప్స్', bottle: 'బాటిల్స్', tube: 'ట్యూబ్స్', vial: 'వయల్స్', sachet: 'సాషెలు' },
+};
+export const qty = (n, unit, lang) => `${n} ${UNITS[lang]?.[unit] || unit}`;
 
 export const t = (lang, key) => S[key]?.[lang] ?? S[key]?.en ?? key;

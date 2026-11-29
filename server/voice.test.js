@@ -89,6 +89,7 @@ test('romanized Sarvam transcripts: spoken numbers and rack codes', async () => 
   assert.equal(normalize('Dolo aaru vandala yaabhai ekkada undi?'), 'dolo 650 ekkada undi');
   assert.equal(normalize('Pan D ko A one se D four shift kiya'), 'pan d ko a1 se d4 shift kiya');
   assert.equal(normalize('rakh do'), 'rakh do');
+  assert.equal(normalize('Where is Dolo six hundred and fifty?'), 'where is dolo 650');
   assert.equal(ruleParse('Crocin Advance bees strip raik C two mein rakha').quantity, 20);
   assert.equal(ruleParse('Crocin Advance bees strip raik C two mein rakha').rack, 'C2');
   const r = await say('Dolo chhah sau pachaas kahan hai?');
