@@ -1,7 +1,7 @@
 // Voice pipeline after speech-to-text: understand -> match -> act (code only) -> reply.
 import { randomUUID } from 'node:crypto';
 import { allItems, getItem, saveItem, lastChange, undoChange } from './db.js';
-import { parseUtterance, matchItem, isYes, isNo, isUndo, extractNumbers } from './nlu.js';
+import { parseUtterance, matchItem, answerYesNo, isNo, isUndo, extractNumbers, extractRacks, extractShelf } from './nlu.js';
 import { T, SAFETY_LINE, qtyText } from './replies.js';
 
 const PENDING_TTL = 5 * 60e3;
@@ -25,15 +25,31 @@ function newPending(p) {
   for (const [k, v] of pending) if (Date.now() - v.at > PENDING_TTL) pending.delete(k);
   const id = randomUUID();
   pending.set(id, { ...p, at: Date.now() });
-  return { id, summary: p.summary };
+  return { id, summary: p.summary, diff: p.diff, ask: p.kind.startsWith('need_') ? p.kind : undefined };
+}
+
+// before -> after, so the confirm card shows what WILL change, not the current tag
+const diffOf = (item, to) => ({ brand: item.brand, unit: item.unit, rack: [item.rack, to.rack ?? item.rack], qty: [item.qty, to.qty ?? item.qty], shelf: [item.shelf, to.shelf ?? item.shelf] });
+
+function askPut(item, delta, rack, shelf, lang, base) {
+  rack ||= item.rack;
+  shelf ??= rack === item.rack ? item.shelf : 1;
+  const summary = `Add ${qtyText(delta, item.unit, 'en')} of ${item.brand} to ${rack} (${item.qty} → ${item.qty + delta})`;
+  const diff = diffOf(item, { rack, shelf, qty: item.qty + delta });
+  return { ...base, say: T.confirmPut(item, delta, rack, lang), kind: 'confirm', item, pending: newPending({ kind: 'put_away', itemId: item.id, delta, rack, shelf, summary, diff }) };
+}
+function askMove(item, rack, shelf, lang, base) {
+  const summary = `Move ${item.brand} from ${item.rack} to ${rack}`;
+  shelf ??= item.shelf;
+  return { ...base, say: T.confirmMove(item, rack, lang), kind: 'confirm', item, pending: newPending({ kind: 'move', itemId: item.id, rack, shelf, summary, diff: diffOf(item, { rack, shelf }) }) };
 }
 
 /** Run a confirmed change. Recomputes from the current row, so the numbers are never stale. */
 export function confirm(id, yes, lang, emit) {
   const p = pending.get(id);
   pending.delete(id);
-  if (!p || Date.now() - p.at > PENDING_TTL) return { say: T.expired(lang), kind: 'message' };
-  if (!yes) return { say: T.cancelled(lang), kind: 'message' };
+  if (!p || Date.now() - p.at > PENDING_TTL || p.kind.startsWith('need_')) return { say: T.expired(lang), kind: 'message' };
+  if (!yes) return { say: T.cancelled(lang), kind: 'cancelled' };
   if (p.kind === 'undo') {
     const c = lastChange();
     if (!c || c.id !== p.changeId) return { say: T.expired(lang), kind: 'message' };
@@ -41,7 +57,7 @@ export function confirm(id, yes, lang, emit) {
     emit({ type: 'items' });
     const it = c.item_id ? getItem(c.item_id) : null;
     if (it) emit({ type: 'highlight', rack: it.rack });
-    return { say: T.undone(lang), kind: it ? 'item' : 'message', item: it, highlightRack: it?.rack };
+    return { say: T.undone(lang), kind: 'saved', undone: true, item: it, highlightRack: it?.rack };
   }
   const cur = getItem(p.itemId);
   if (!cur) return { say: T.expired(lang), kind: 'message' };
@@ -49,17 +65,31 @@ export function confirm(id, yes, lang, emit) {
   const item = saveItem(cur.id, patch, p.summary, 'voice');
   emit({ type: 'items' });
   emit({ type: 'highlight', rack: item.rack });
-  return { say: T.saved(item, lang), kind: 'item', item, highlightRack: item.rack };
+  return { say: T.saved(item, lang), kind: 'saved', item, highlightRack: item.rack };
 }
 
-export async function handleUtterance({ text, lang = 'hi', pendingId, itemId }, emit) {
+// lang = the reply language (what the screen and voice use). What was spoken can be any of hi/te/en:
+// the keyword rules and aliases cover all three, so input language never needs to match it.
+export async function handleUtterance({ text, lang, replyLang, pendingId, itemId }, emit) {
+  lang = replyLang || lang || 'hi';
   text = String(text || '').slice(0, 300).trim();
   if (!text) return { say: T.unknown(lang), kind: 'message' };
 
-  // 1. answer to an open "Add 20 strips…?" question
-  if (pendingId && pending.has(pendingId)) {
-    if (isYes(text)) return confirm(pendingId, true, lang, emit);
-    if (isNo(text)) return confirm(pendingId, false, lang, emit);
+  // 1. an open question
+  const open = pendingId && pending.get(pendingId);
+  if (open) {
+    if (open.kind === 'need_qty' || open.kind === 'need_rack') {
+      // "How many strips?" -> "20"; "Which rack?" -> "C3". Anything else is a new request.
+      const item = getItem(open.itemId);
+      const n = open.kind === 'need_qty' && extractNumbers(text).map((x) => x.n).find((v) => v > 0);
+      const rack = open.kind === 'need_rack' && extractRacks(text).at(-1);
+      if (item && n) { pending.delete(pendingId); return askPut(item, n, open.rack, open.shelf, lang, {}); }
+      if (item && rack && rack !== item.rack) { pending.delete(pendingId); return askMove(item, rack, extractShelf(text), lang, {}); }
+      if (isNo(text)) { pending.delete(pendingId); return { say: T.cancelled(lang), kind: 'cancelled' }; }
+    } else {
+      const yn = answerYesNo(text);
+      if (yn) return confirm(pendingId, yn === 'yes', lang, emit);
+    }
     pending.delete(pendingId); // anything else: drop the question, treat as a new request
   }
 
@@ -67,7 +97,11 @@ export async function handleUtterance({ text, lang = 'hi', pendingId, itemId }, 
   if (isUndo(text)) {
     const c = lastChange();
     if (!c) return { say: T.nothingToUndo(lang), kind: 'message' };
-    return { say: T.confirmUndo(c.summary, lang), kind: 'confirm', pending: newPending({ kind: 'undo', changeId: c.id, summary: `Undo: ${c.summary}` }) };
+    const before = c.before ? JSON.parse(c.before) : null;
+    const now = c.item_id ? getItem(c.item_id) : null;
+    const say = before && now ? T.confirmUndoItem(before, lang) : T.confirmUndo(c.summary, lang);
+    const diff = before && now ? diffOf(now, { rack: before.rack, qty: before.qty, shelf: before.shelf }) : undefined;
+    return { say, kind: 'confirm', item: now, pending: newPending({ kind: 'undo', changeId: c.id, summary: `Undo: ${c.summary}`, diff }) };
   }
 
   const items = allItems();
@@ -76,11 +110,11 @@ export async function handleUtterance({ text, lang = 'hi', pendingId, itemId }, 
 
   if (parsed.intent === 'list_expiring') {
     const list = expiringSoon(items);
-    return { ...base, say: T.listExpiring(list, lang), kind: 'list', title: 'Expiring in 60 days', list };
+    return { ...base, say: T.listExpiring(list, lang), kind: 'list', listKind: 'expiring', list };
   }
   if (parsed.intent === 'list_low_stock') {
     const list = lowStock(items);
-    return { ...base, say: T.listLow(list, lang), kind: 'list', title: 'Low stock (below reorder level)', list };
+    return { ...base, say: T.listLow(list, lang), kind: 'list', listKind: 'low', list };
   }
 
   // 3. resolve the item (LLM item_text first, then the whole transcript)
@@ -103,18 +137,18 @@ export async function handleUtterance({ text, lang = 'hi', pendingId, itemId }, 
     // quantity: what the speaker said, never a strength that is part of the brand ("650")
     const brandNums = `${item.brand} ${item.aliases}`.match(/\d+/g)?.map(Number) || [];
     const delta = parsed.quantity ?? extractNumbers(text).map((x) => x.n).find((n) => !brandNums.includes(n)) ?? null;
-    if (!delta || delta <= 0) return { ...base, say: T.askQty(item, lang), kind: 'item', item };
-    const rack = parsed.rack || item.rack;
-    const shelf = parsed.shelf ?? (rack === item.rack ? item.shelf : 1);
-    const summary = `Add ${qtyText(delta, item.unit, 'en')} of ${item.brand} to ${rack} (${item.qty} → ${item.qty + delta})`;
-    return { ...base, say: T.confirmPut(item, delta, rack, lang), kind: 'confirm', item, pending: newPending({ kind: 'put_away', itemId: item.id, delta, rack, shelf, summary }) };
+    if (!delta || delta <= 0) {
+      return { ...base, say: T.askQty(item, lang), kind: 'item', item, pending: newPending({ kind: 'need_qty', itemId: item.id, rack: parsed.rack, shelf: parsed.shelf, summary: '' }) };
+    }
+    return askPut(item, delta, parsed.rack, parsed.shelf, lang, base);
   }
 
   if (intent === 'move') {
     const rack = parsed.rack;
-    if (!rack || rack === item.rack) return { ...base, say: T.askRack(item, lang), kind: 'item', item };
-    const summary = `Move ${item.brand} from ${item.rack} to ${rack}`;
-    return { ...base, say: T.confirmMove(item, rack, lang), kind: 'confirm', item, pending: newPending({ kind: 'move', itemId: item.id, rack, shelf: parsed.shelf ?? item.shelf, summary }) };
+    if (!rack || rack === item.rack) {
+      return { ...base, say: T.askRack(item, lang), kind: 'item', item, pending: newPending({ kind: 'need_rack', itemId: item.id, summary: '' }) };
+    }
+    return askMove(item, rack, parsed.shelf, lang, base);
   }
 
   return { ...base, say: T.unknown(lang), kind: 'message' };

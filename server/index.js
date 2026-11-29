@@ -197,8 +197,8 @@ app.post('/api/tts', async (req, res) => {
   }
 });
 app.post('/api/confirm', (req, res) => {
-  const { id, yes, lang } = req.body || {};
-  res.json(confirm(id, !!yes, lang, emit));
+  const { id, yes, lang, replyLang } = req.body || {};
+  res.json(confirm(id, !!yes, replyLang || lang || 'hi', emit));
 });
 
 // ---------- frontend ----------

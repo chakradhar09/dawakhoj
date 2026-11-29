@@ -58,6 +58,11 @@ export const T = {
     hi: `पिछला बदलाव वापस करें: ${summary}? हाँ या नहीं बोलिए.`,
     te: `చివరి మార్పు వెనక్కి తీసుకోవాలా: ${summary}? అవును లేదా వద్దు చెప్పండి.`,
   }),
+  confirmUndoItem: (b, lang) => pick(lang, {
+    en: `Undo the last change to ${b.brand}? It goes back to ${qtyText(b.qty, b.unit, lang)} in ${rackText(b.rack, lang)}. Say yes or no.`,
+    hi: `${b.brand} का पिछला बदलाव वापस करें? फिर से ${qtyText(b.qty, b.unit, lang)}, ${rackText(b.rack, lang)}. हाँ या नहीं बोलिए.`,
+    te: `${b.brand} చివరి మార్పు వెనక్కి తీసుకోవాలా? మళ్ళీ ${qtyText(b.qty, b.unit, lang)}, ${rackText(b.rack, lang)}. అవును లేదా వద్దు చెప్పండి.`,
+  }),
   saved: (it, lang) => pick(lang, {
     en: `Saved. ${it.brand}: ${qtyText(it.qty, it.unit, lang)} in ${place(it, lang)}.`,
     hi: `सेव हो गया. ${it.brand}: ${qtyText(it.qty, it.unit, lang)}, ${place(it, lang)}.`,

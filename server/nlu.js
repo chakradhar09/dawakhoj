@@ -88,14 +88,32 @@ const KW = {
   move: ['shift', 'shifted', 'move', 'moved', 'shift kiya', 'शिफ्ट', 'मूव', 'షిఫ్ట్', 'మార్చాను'],
   put_away: ['rakhaa', 'rakkha', 'pettaanu', 'pettaamu', 'rakha', 'rakhe', 'rakh', 'rakhi', 'rakhdi', 'pettanu', 'pettamu', 'petta', 'kept', 'put', 'add', 'added', 'रखा', 'रखे', 'रखी', 'रख', 'डाला', 'పెట్టాను', 'పెట్టాం', 'పెట్టా', 'పెట్టు'],
   stock_check: ['hai kyaa', 'hain kyaa', 'undaa', 'unnaayaa', 'unnaya', 'hai kya', 'he kya', 'undha', 'unda', 'undaa', 'available', 'stock', 'in stock', 'है क्या', 'हैं क्या', 'है कि नहीं', 'उपलब्ध', 'ఉందా', 'ఉన్నాయా', 'స్టాక్'],
-  find: ['kahaan', 'kahaa', 'ekkadaa', 'kahan', 'kaha', 'kahaan', 'kidhar', 'ekkada', 'where', 'location', 'कहां', 'कहाँ', 'किधर', 'ఎక్కడ'],
+  find: ['ekkadundi', 'ekkadunnayi', 'ఎక్కడుంది', 'ఎక్కడున్నాయి', 'kahaan', 'kahaa', 'ekkadaa', 'kahan', 'kaha', 'kahaan', 'kidhar', 'ekkada', 'where', 'location', 'कहां', 'कहाँ', 'किधर', 'ఎక్కడ'],
 };
-const YES = ['yes', 'haan', 'han', 'haa', 'ha', 'ji', 'ji haan', 'theek', 'thik', 'ok', 'okay', 'confirm', 'sahi', 'avunu', 'sare', 'హా', 'అవును', 'సరే', 'हाँ', 'हां', 'हा', 'जी', 'ठीक', 'सही'];
-const NO = ['no', 'nahi', 'nahin', 'na', 'mat', 'cancel', 'vaddu', 'kadu', 'వద్దు', 'కాదు', 'నో', 'नहीं', 'नही', 'ना', 'मत', 'रद्द', 'कैंसल'];
-
-export const isYes = (text) => hasKw(normalize(text), YES) && !isNo(text);
-export const isNo = (text) => hasKw(normalize(text), NO);
-export const isUndo = (text) => hasKw(normalize(text), KW.undo);
+// Yes / no / undo are judged on the WHOLE short utterance, never as a substring:
+// "डोलो 650 कहां है" contains "हा", "dolo ekkada undo" contains "undo" (Telugu "is it there?").
+const YES = new Set(['yes', 'yeah', 'yep', 'haan', 'han', 'haa', 'ha', 'ji', 'theek', 'thik', 'ok', 'okay', 'confirm', 'sahi', 'save', 'kar', 'karo', 'do', 'avunu', 'avnu', 'sare', 'saree', 'cheyyi', 'cheyandi',
+  'हाँ', 'हां', 'हा', 'जी', 'ठीक', 'सही', 'करो', 'కరో', 'అవును', 'సరే', 'హా', 'ఓకే', 'చేయి', 'చేయండి'].map(canon));
+const NO = new Set(['no', 'nahi', 'nahin', 'na', 'mat', 'cancel', 'vaddu', 'vaddandi', 'kadu', 'kaadu', 'ledu', 'nako', 'rehne',
+  'नहीं', 'नही', 'ना', 'मत', 'रद्द', 'कैंसल', 'రద్దు', 'వద్దు', 'వద్దండి', 'కాదు', 'లేదు', 'నో'].map(canon));
+const UNDO = new Set(['galat', 'undo', 'wrong', 'tappu', 'venakki', 'vapas', 'wapas', 'गलत', 'वापस', 'తప్పు', 'వెనక్కి'].map(canon));
+const FILLER = new Set(['hai', 'please', 'bhai', 'andi', 'sir', 'madam', 'ji', 'it', 'that', 'karo', 'cheyyi', 'chey', 'cheyandi', 'है', 'अंडी', 'అండి', 'చేయి', 'చేయండి', 'करो'].map(canon));
+const shortWords = (text) => { const tk = normalize(text).split(' ').filter(Boolean).map(canon); return tk.length && tk.length <= 5 ? tk : null; };
+const onlyFrom = (set, text) => {
+  const tk = shortWords(text);
+  if (!tk) return false;
+  const core = tk.filter((w) => !FILLER.has(w) || set.has(w));
+  return core.length > 0 && core.every((w) => set.has(w) || FILLER.has(w));
+};
+/** 'yes' | 'no' | null for an answer to "Add 20 strips…?" */
+export const answerYesNo = (text) => (onlyFrom(NO, text) ? 'no' : onlyFrom(YES, text) ? 'yes' : null);
+export const isYes = (text) => answerYesNo(text) === 'yes';
+export const isNo = (text) => answerYesNo(text) === 'no';
+/** "galat hai", "undo", "tappu", "वापस करो": the whole utterance must be an undo phrase */
+export const isUndo = (text) => {
+  const tk = shortWords(text);
+  return !!tk && tk.some((w) => UNDO.has(w)) && tk.every((w) => UNDO.has(w) || FILLER.has(w) || ['kar', 'do', 'karo', 'cheyyi', 'చేయి', 'करो', 'कर', 'दो', 'ho', 'gaya', 'gya', 'hua', 'hogaya', 'ayindi', 'हो', 'गया', 'हुआ', 'అయింది'].includes(w));
+};
 
 const STOP = new Set(['raik', 'raak', 'rek', 'raick', 'hain', 'kyaa', 'men', 'undhi', 'lo', 'hai', 'he', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'me', 'main', 'par', 'pe', 'ne', 'kya', 'diya', 'kiya', 'kar', 'karo', 'do', 'the', 'is', 'of', 'to', 'in', 'from', 'a', 'an', 'please', 'bhai', 'ji', 'rack', 'shelf', 'number', 'strip', 'strips', 'patta', 'patte', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'goli', 'tablet', 'tablets', 'medicine', 'dawai', 'dawa', 'undi', 'unnayi', 'lo', 'ni', 'nu', 'ఉంది', 'లో', 'ని', 'రాక్', 'ర్యాక్', 'స్ట్రిప్', 'స్ట్రిప్స్', 'है', 'का', 'की', 'के', 'को', 'से', 'में', 'पर', 'ने', 'क्या', 'दिया', 'किया', 'रैक', 'शेल्फ', 'स्ट्रिप', 'पत्ता', 'पत्ते', 'दवाई', 'दवा', 'fridge', 'फ्रिज', 'ఫ్రిజ్', 'counter', 'drawer', 'काउंटर', 'ड्रॉअर']);
 const UNIT_WORDS = ['strip', 'strips', 'patta', 'patte', 'पत्ता', 'पत्ते', 'स्ट्रिप', 'స్ట్రిప్', 'స్ట్రిప్స్', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'vial', 'vials', 'sachet', 'sachets'];

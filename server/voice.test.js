@@ -78,7 +78,7 @@ test('ambiguous brand asks instead of guessing; unknown changes nothing', async 
 
 test('lists and keyword rules', async () => {
   assert.equal((await say('kya expire hone wala hai')).kind, 'list');
-  assert.equal((await say('low stock dikhao', 'en')).title, 'Low stock (below reorder level)');
+  assert.equal((await say('low stock dikhao', 'en')).listKind, 'low');
   assert.equal(ruleParse('Dolo 650 30 strip B3 mein rakha').quantity, 30);
   assert.equal(ruleParse('Pan-D ko A1 se D4 shift kiya').rack, 'D4');
 });
@@ -95,4 +95,50 @@ test('romanized Sarvam transcripts: spoken numbers and rack codes', async () => 
   assert.equal(r.item.brand, 'Dolo 650');
   const t = await say('Dolo aaru aaru vandala yaabhai ekkada undi?', 'te');
   assert.equal(t.item.brand, 'Dolo 650');
+});
+
+test('critic B1: a new question while "Add …?" is open never saves', async () => {
+  const before = qty('Crocin Advance');
+  for (const t of ['डोलो 650 कहां है', 'dolo kahan hai ji', 'ok dolo ekkada undi', 'sare dolo ekkada', 'azithral unda ha', 'नाम']) {
+    const r = await say('Crocin Advance 20 strip C2 rakha');
+    const next = await say(t, 'hi', r.pending.id);
+    assert.notEqual(next.kind, 'saved', t);
+    assert.notEqual(next.kind, 'cancelled', t);
+  }
+  assert.equal(qty('Crocin Advance'), before, 'stock unchanged');
+});
+
+test('critic M1/M2: Telugu "undo" (ఉందో) is a question, ledu/kaadu cancel', async () => {
+  const r = await say('dolo 650 ekkada undo cheppandi', 'te');
+  assert.equal(r.item?.brand, 'Dolo 650');
+  for (const no of ['ledu', 'kaadu', 'వద్దండి', 'ji nahi']) {
+    const p = await say('Crocin Advance 20 strip C2 rakha');
+    assert.equal((await say(no, 'te', p.pending.id)).kind, 'cancelled', no);
+  }
+  for (const yes of ['avunu', 'haan ji', 'theek hai', 'okay save']) {
+    const p = await say('Crocin Advance 1 strip C2 rakha');
+    assert.equal((await say(yes, 'te', p.pending.id)).kind, 'saved', yes);
+  }
+});
+
+test('speak Telugu, reply in English', async () => {
+  const r = await handleUtterance({ text: 'డోలో 650 ఎక్కడ ఉంది', replyLang: 'en' }, () => {});
+  assert.equal(r.say, 'Dolo 650: rack B3, shelf 2, 42 strips, nearest expiry March 2027.');
+  const p = await handleUtterance({ text: 'crocin advance iravai strips C2 lo pettanu', replyLang: 'en' }, () => {});
+  assert.match(p.say, /^Add 20 strips of Crocin Advance to rack C2\?/);
+  assert.deepEqual(p.pending.diff.qty, [qty('Crocin Advance'), qty('Crocin Advance') + 20]);
+  const u = await handleUtterance({ text: 'vaddu', replyLang: 'en', pendingId: p.pending.id }, () => {});
+  assert.equal(u.say, 'Cancelled. Nothing changed.');
+});
+
+test('follow-up answers: "how many?" then "20", "which rack?" then "D5"', async () => {
+  const q = await say('Shelcal C2 mein rakha');
+  assert.equal(q.pending.ask, 'need_qty');
+  const c = await say('bees', 'hi', q.pending.id);
+  assert.equal(c.kind, 'confirm');
+  assert.match(c.pending.summary, /Add 20 strips of Shelcal 500/);
+  const m = await say('Shelcal shift karo', 'hi');
+  assert.equal(m.pending.ask, 'need_rack');
+  const c2 = await say('D5', 'hi', m.pending.id);
+  assert.deepEqual(c2.pending.diff.rack, ['D1', 'D5']);
 });

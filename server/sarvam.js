@@ -9,7 +9,7 @@ export const sarvamEnabled = () => !!key();
 // bulbul:v4-flash voice ids are per language
 const VOICES = { 'hi-IN': 'ritu_hi_medical', 'te-IN': 'kavitha_te_conversation', 'en-IN': 'ritu_en_medical' };
 export const LANG_CODES = Object.keys(VOICES);
-const langCode = (lang) => (LANG_CODES.includes(lang) ? lang : { hi: 'hi-IN', te: 'te-IN', en: 'en-IN' }[lang] || 'hi-IN');
+const langCode = (lang) => (LANG_CODES.includes(lang) ? lang : { hi: 'hi-IN', te: 'te-IN', en: 'en-IN' }[lang] || 'en-IN');
 
 async function call(path, init, timeoutMs) {
   const res = await fetch(BASE + path, {
@@ -31,7 +31,8 @@ export async function speechToText(audio, mimeType, lang) {
   form.append('file', new Blob([audio], { type: mimeType || 'audio/webm' }), `clip.${ext}`);
   form.append('model', 'saaras:v4');
   form.append('mode', 'translit');
-  form.append('language_code', langCode(lang));
+  // 'unknown' = Sarvam auto-detects the spoken language (the "I speak: Auto" setting)
+  form.append('language_code', lang === 'unknown' ? 'unknown' : langCode(lang));
   const r = await call('/speech-to-text', { method: 'POST', body: form }, 15000);
   return String(r.transcript || '').trim();
 }
