@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Plus, Download, Upload, Pencil, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { api, getToken } from './api.js';
+import { qty } from './i18n.js';
 import { RxBadge, daysTo, expiryLabel, expiryState, stockState } from './ui.jsx';
 
 const COLS = [
   ['brand', 'Brand'], ['salt', 'Salt and strength'], ['form', 'Form'], ['rack', 'Rack'], ['shelf', 'Shelf'],
   ['qty', 'Stock'], ['expiry', 'Expiry'], ['updated_at', 'Updated'],
 ];
-const EMPTY = { brand: '', salt: '', strength: '', form: 'tablet', unit: 'strip', rack: 'A1', shelf: 1, qty: 0, reorder: 5, expiry: '', rx: 0, aliases: '' };
+const EMPTY = { brand: '', salt: '', strength: '', form: 'tablet', unit: 'strip', pack: 10, rack: 'A1', shelf: 1, qty: 0, reorder: 50, expiry: '', rx: 0, aliases: '' };
 // sqlite datetime('now') is UTC without a zone
 const when = (s) => (s ? new Date(`${s.replace(' ', 'T')}Z`).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 const groupBy = (xs, f) => xs.reduce((m, x) => ((m[f(x)] ||= []).push(x), m), {});
@@ -86,7 +87,7 @@ export default function Inventory({ items, highlight, reload, racks }) {
           <Panel title="Expired or expiring in 60 days" count={expiring.length} items={expiring} right={(i) => expiryState(i.expiry) === 'expired'
             ? <span className="tag-num text-out font-bold">Expired {expiryLabel(i.expiry)}</span>
             : <span className="tag-num text-amber font-semibold">{expiryLabel(i.expiry)}</span>} />
-          <Panel title="Below reorder level" count={low.length} items={low} right={(i) => <span className="tag-num"><b className={i.qty === 0 ? 'text-out' : 'text-amber'}>{i.qty === 0 ? 'None' : i.qty}</b><span className="text-ink-2"> of {i.reorder}</span></span>} />
+          <Panel title="Below reorder level" count={low.length} items={low} right={(i) => <span className="tag-num"><b className={i.qty === 0 ? 'text-out' : 'text-amber'}>{i.qty === 0 ? 'None' : qty(i.qty, i, 'en')}</b><span className="text-ink-2"> of {qty(i.reorder, i, 'en')}</span></span>} />
           <div className="rounded-lg border border-line bg-tag sm:col-span-2 xl:col-span-1">
             <h3 className="px-3 pt-2.5 pb-1.5 font-bold">Recent changes</h3>
             <ul tabIndex={0} aria-label="Recent changes" className="max-h-44 overflow-y-auto divide-y divide-line/70 text-sm">
@@ -145,7 +146,7 @@ export default function Inventory({ items, highlight, reload, racks }) {
                     <td className="px-3 py-1"><span className="tag-code text-xl">{i.rack}</span></td>
                     <td className="px-3 py-2 tag-num">{i.shelf}</td>
                     <td className="px-3 py-2 whitespace-nowrap tag-num">
-                      <b className={st === 'out' ? 'text-out' : st === 'low' ? 'text-amber' : ''}>{i.qty}</b> <span className="text-ink-2">{i.unit}s</span>
+                      <b className={st === 'out' ? 'text-out' : st === 'low' ? 'text-amber' : ''}>{qty(i.qty, i, 'en')}</b>
                       {st !== 'ok' && <span className={`ml-1.5 text-xs font-semibold ${st === 'out' ? 'text-out' : 'text-amber'}`}>{st === 'out' ? 'out' : 'low'}</span>}
                     </td>
                     <td className={`px-3 py-2 whitespace-nowrap tag-num ${ex === 'expired' ? 'text-out font-bold' : ex === 'soon' ? 'text-amber font-semibold' : ''}`}>{ex === 'expired' && 'Expired '}{expiryLabel(i.expiry)}</td>
@@ -182,13 +183,18 @@ function Panel({ title, count, items, right }) {
 }
 
 function ItemForm({ item, racks, onClose, onSaved }) {
-  const [f, setF] = useState({ ...item });
+  // stock is stored in tablets; the form edits it as strips + loose tablets
+  const p0 = item.pack || 1;
+  const [f, setF] = useState({ ...item, strips: Math.floor(item.qty / p0), loose: item.qty % p0, reorderStrips: Math.ceil(item.reorder / p0) });
+  const pack = Math.max(1, parseInt(f.pack, 10) || 1);
   const [err, setErr] = useState('');
   const set = (key) => (e) => setF({ ...f, [key]: e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : e.target.value });
   async function save(e) {
     e.preventDefault();
     try {
-      await api(item.id ? `/api/items/${item.id}` : '/api/items', { method: item.id ? 'PUT' : 'POST', body: f });
+      const { strips, loose, reorderStrips, ...rest } = f;
+      const body = { ...rest, pack, qty: (parseInt(strips, 10) || 0) * pack + (pack > 1 ? parseInt(loose, 10) || 0 : 0), reorder: (parseInt(reorderStrips, 10) || 0) * pack };
+      await api(item.id ? `/api/items/${item.id}` : '/api/items', { method: item.id ? 'PUT' : 'POST', body });
       onSaved();
     } catch (x) { setErr(x.message); }
   }
@@ -211,8 +217,10 @@ function ItemForm({ item, racks, onClose, onSaved }) {
           <label className="block text-sm"><span className="font-medium">Rack</span>
             <select value={f.rack} onChange={set('rack')} className={box}>{racks.map((r) => <option key={r}>{r}</option>)}</select></label>
           {field('shelf', 'Shelf', { type: 'number', min: 1 })}
-          {field('qty', 'Stock', { type: 'number', min: 0 })}
-          {field('reorder', 'Reorder below', { type: 'number', min: 0 })}
+          {field('pack', f.unit === 'strip' ? 'Tablets per strip (1 = count whole)' : `Per ${f.unit} (1 = count whole)`, { type: 'number', min: 1 })}
+          {field('strips', `Stock (${f.unit}s)`, { type: 'number', min: 0 })}
+          {pack > 1 ? field('loose', 'Plus loose tablets', { type: 'number', min: 0, max: pack - 1 }) : <span />}
+          {field('reorderStrips', `Reorder below (${f.unit}s)`, { type: 'number', min: 0 })}
           {field('expiry', 'Nearest expiry', { type: 'date' })}
           <label className="flex items-center gap-2 mt-6 text-sm font-medium"><input type="checkbox" checked={!!f.rx} onChange={set('rx')} className="size-5 accent-chem" />Prescription only (Rx)</label>
           <div className="col-span-2">{field('aliases', 'Other names people say (separate with |, Hindi and Telugu script welcome)')}</div>

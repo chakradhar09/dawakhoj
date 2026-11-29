@@ -54,7 +54,7 @@ const SCHEMA = {
   additionalProperties: false,
   required: ['intent', 'item_text', 'quantity', 'unit', 'rack', 'shelf', 'language'],
   properties: {
-    intent: { type: 'string', enum: ['find', 'stock_check', 'put_away', 'move', 'list_expiring', 'list_low_stock', 'unknown'] },
+    intent: { type: 'string', enum: ['find', 'stock_check', 'put_away', 'sale', 'move', 'list_expiring', 'list_low_stock', 'unknown'] },
     item_text: { type: ['string', 'null'] },
     quantity: { type: ['integer', 'null'] },
     unit: { type: ['string', 'null'] },
@@ -67,10 +67,10 @@ const SCHEMA = {
 /** Backup brain: only called when the keyword rules return "unknown". Returns the parsed JSON or throws. */
 export async function llmParse(text, { racks, brands }) {
   const system = `You label what a pharmacy counter worker in India said (Hindi, Telugu, English or a mix; romanized or native script; may contain speech-recognition mistakes). Reply with JSON only.
-intent: find (where is X), stock_check (do we have X), put_away (I kept/added N of X in rack R), move (X shifted to rack R), list_expiring, list_low_stock, unknown.
+intent: find (where is X), stock_check (do we have X), put_away (I kept/added N of X in rack R), sale (N of X sold or given to a customer), move (X shifted to rack R), list_expiring, list_low_stock, unknown.
 item_text: the medicine brand in Latin script, the exact known brand name if it clearly matches one, else null.
-quantity: only a count the speaker said for put_away (number words to digits), never a strength like 650 that is part of the brand; null if not said.
-unit: strip, bottle, tube, vial, sachet or null. rack: one of ${racks.join(', ')} (for move, the destination) or null. shelf: number or null. language: hi, te or en.
+quantity: only a count the speaker said for put_away or sale (number words to digits), never a strength like 650 that is part of the brand; null if not said.
+unit: strip (a strip, box or bottle), tablet (single tablets or capsules) or null. rack: one of ${racks.join(', ')} (for move, the destination) or null. shelf: number or null. language: hi, te or en.
 Known brands: ${brands.join('; ')}.`;
   const r = await call('/v1/chat/completions', {
     method: 'POST',

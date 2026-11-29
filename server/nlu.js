@@ -4,7 +4,7 @@
 import { sarvamEnabled, llmParse } from './sarvam.js';
 
 export const RACKS = [...'ABCD'].flatMap((r) => [1, 2, 3, 4, 5, 6].map((n) => r + n)).concat(['Fridge', 'Counter drawer']);
-export const INTENTS = ['find', 'stock_check', 'put_away', 'move', 'list_expiring', 'list_low_stock', 'unknown'];
+export const INTENTS = ['find', 'stock_check', 'put_away', 'sale', 'move', 'list_expiring', 'list_low_stock', 'unknown'];
 
 // ---------- text normalisation ----------
 const DIGITS = { '०': 0, '१': 1, '२': 2, '३': 3, '४': 4, '५': 5, '६': 6, '७': 7, '८': 8, '९': 9, '౦': 0, '౧': 1, '౨': 2, '౩': 3, '౪': 4, '౫': 5, '౬': 6, '౭': 7, '౮': 8, '౯': 9 };
@@ -87,6 +87,9 @@ const KW = {
   list_expiring: ['expire', 'expiring', 'expiry', 'expired', 'एक्सपायर', 'एक्सपायरी', 'एक्सपायरिंग', 'ఎక్స్‌పైర్', 'ఎక్స్పైర్', 'ఎక్స్‌పైరీ', 'గడువు'],
   list_low_stock: ['kam', 'low', 'takkuva', 'reorder', 'low stock', 'कम', 'తక్కువ'],
   move: ['shift', 'shifted', 'move', 'moved', 'shift kiya', 'शिफ्ट', 'मूव', 'షిఫ్ట్', 'మార్చాను'],
+  // sold / handed over a counter: "2 strip diye", "5 goli de di", "2 strips ichanu", "sold 5 tablets"
+  sale: ['sold', 'sell', 'sale', 'gave', 'given', 'issued', 'dispensed', 'diye', 'diya', 'de diya', 'de diye', 'de di', 'di', 'becha', 'beche', 'bechi', 'bik gaya', 'bik gaye', 'nikala', 'nikale', 'ichanu', 'ichchanu', 'icchanu', 'ichamu', 'ammanu', 'ammesanu', 'ammesam',
+    'दिया', 'दिए', 'दिये', 'बेचा', 'बेचे', 'बेची', 'बिक गया', 'बिक गए', 'निकाला', 'निकाले', 'ఇచ్చాను', 'ఇచ్చాం', 'అమ్మాను', 'అమ్మేశాను', 'అమ్మేసాం'],
   put_away: ['rakhaa', 'rakkha', 'pettaanu', 'pettaamu', 'rakha', 'rakhe', 'rakh', 'rakhi', 'rakhdi', 'pettanu', 'pettamu', 'petta', 'kept', 'put', 'add', 'added', 'रखा', 'रखे', 'रखी', 'रख', 'डाला', 'పెట్టాను', 'పెట్టాం', 'పెట్టా', 'పెట్టు'],
   stock_check: ['hai kyaa', 'hain kyaa', 'undaa', 'unnaayaa', 'unnaya', 'hai kya', 'he kya', 'undha', 'unda', 'undaa', 'available', 'stock', 'in stock', 'है क्या', 'हैं क्या', 'है कि नहीं', 'उपलब्ध', 'ఉందా', 'ఉన్నాయా', 'స్టాక్'],
   find: ['ekkadundi', 'ekkadunnayi', 'ఎక్కడుంది', 'ఎక్కడున్నాయి', 'kahaan', 'kahaa', 'ekkadaa', 'kahan', 'kaha', 'kahaan', 'kidhar', 'ekkada', 'where', 'location', 'कहां', 'कहाँ', 'किधर', 'ఎక్కడ'],
@@ -117,7 +120,15 @@ export const isUndo = (text) => {
 };
 
 const STOP = new Set(['raik', 'raak', 'rek', 'raick', 'hain', 'kyaa', 'men', 'undhi', 'lo', 'hai', 'he', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'me', 'main', 'par', 'pe', 'ne', 'kya', 'diya', 'kiya', 'kar', 'karo', 'do', 'the', 'is', 'of', 'to', 'in', 'from', 'a', 'an', 'please', 'bhai', 'ji', 'rack', 'shelf', 'number', 'strip', 'strips', 'patta', 'patte', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'goli', 'tablet', 'tablets', 'medicine', 'dawai', 'dawa', 'undi', 'unnayi', 'lo', 'ni', 'nu', 'ఉంది', 'లో', 'ని', 'రాక్', 'ర్యాక్', 'స్ట్రిప్', 'స్ట్రిప్స్', 'है', 'का', 'की', 'के', 'को', 'से', 'में', 'पर', 'ने', 'क्या', 'दिया', 'किया', 'रैक', 'शेल्फ', 'स्ट्रिप', 'पत्ता', 'पत्ते', 'दवाई', 'दवा', 'fridge', 'फ्रिज', 'ఫ్రిజ్', 'counter', 'drawer', 'काउंटर', 'ड्रॉअर']);
-const UNIT_WORDS = ['strip', 'strips', 'patta', 'patte', 'पत्ता', 'पत्ते', 'स्ट्रिप', 'స్ట్రిప్', 'స్ట్రిప్స్', 'box', 'boxes', 'bottle', 'bottles', 'tube', 'tubes', 'vial', 'vials', 'sachet', 'sachets'];
+// what a spoken count is counted in: 'strip' (a pack) or 'tablet' (one tablet/capsule)
+const UNIT_OF = {
+  strip: 'strip', strips: 'strip', patta: 'strip', patte: 'strip', patti: 'strip', 'पत्ता': 'strip', 'पत्ते': 'strip', 'पत्ती': 'strip', 'स्ट्रिप': 'strip', 'స్ట్రిప్': 'strip', 'స్ట్రిప్స్': 'strip', 'స్ట్రిప్పులు': 'strip',
+  box: 'strip', boxes: 'strip', bottle: 'strip', bottles: 'strip', tube: 'strip', tubes: 'strip', vial: 'strip', vials: 'strip', sachet: 'strip', sachets: 'strip', 'बोतल': 'strip', 'బాటిల్': 'strip',
+  tablet: 'tablet', tablets: 'tablet', tab: 'tablet', tabs: 'tablet', capsule: 'tablet', capsules: 'tablet', cap: 'tablet', caps: 'tablet', goli: 'tablet', goliyan: 'tablet', goliyaan: 'tablet', golis: 'tablet',
+  matra: 'tablet', matralu: 'tablet', maatra: 'tablet', maatralu: 'tablet', billa: 'tablet', billalu: 'tablet',
+  'गोली': 'tablet', 'गोलियां': 'tablet', 'गोलियाँ': 'tablet', 'टैबलेट': 'tablet', 'कैप्सूल': 'tablet', 'మాత్ర': 'tablet', 'మాత్రలు': 'tablet', 'బిళ్ళ': 'tablet', 'బిళ్ళలు': 'tablet', 'టాబ్లెట్': 'tablet', 'టాబ్లెట్లు': 'tablet',
+};
+const UNIT_WORDS = Object.keys(UNIT_OF);
 
 export function extractRacks(text) {
   const t = normalize(text);
@@ -141,7 +152,7 @@ export function extractNumbers(text) {
   const tk = t.split(' ');
   tk.forEach((w, i) => {
     const n = /^\d+$/.test(w) ? Number(w) : NUM_WORDS[w];
-    if (n != null) out.push({ n, unitAfter: UNIT_WORDS.includes(tk[i + 1]) });
+    if (n != null) out.push({ n, unit: UNIT_OF[tk[i + 1]] || null, unitAfter: !!UNIT_OF[tk[i + 1]] });
   });
   return out;
 }
@@ -149,25 +160,26 @@ export function extractNumbers(text) {
 export function ruleParse(text, lang = 'hi') {
   const t = normalize(text);
   let intent = 'unknown';
-  for (const k of ['list_expiring', 'list_low_stock', 'move', 'put_away', 'stock_check', 'find']) {
+  for (const k of ['list_expiring', 'list_low_stock', 'move', 'put_away', 'sale', 'stock_check', 'find']) {
     if (hasKw(t, KW[k])) { intent = k; break; }
   }
   // "low stock" mentions "stock": list_low_stock must win over stock_check
   if (intent === 'stock_check' && hasKw(t, KW.list_low_stock)) intent = 'list_low_stock';
   const racks = extractRacks(t);
   const nums = extractNumbers(t);
-  const qty = nums.find((x) => x.unitAfter)?.n ?? null;
+  const counted = nums.find((x) => x.unitAfter);
+  const qty = counted?.n ?? null;
   // item text: drop keywords, stop words, rack codes, and "<n> strip" quantities
   const kwAll = Object.values(KW).flat();
   let rest = ` ${t} `;
   for (const k of kwAll.sort((a, b) => b.length - a.length)) rest = isLatin(k) ? rest.split(` ${k} `).join(' ') : rest.split(k).join(' ');
   const words = rest.split(' ').filter(Boolean);
-  const itemWords = words.filter((w, i) => !STOP.has(w) && !/^[a-d][1-6]$/.test(w) && !(/^\d+$/.test(w) && UNIT_WORDS.includes(words[i + 1])) && !(NUM_WORDS[w] != null && UNIT_WORDS.includes(words[i + 1])));
+  const itemWords = words.filter((w, i) => !STOP.has(w) && !UNIT_OF[w] && !/^[a-d][1-6]$/.test(w) && !(/^\d+$/.test(w) && UNIT_WORDS.includes(words[i + 1])) && !(NUM_WORDS[w] != null && UNIT_WORDS.includes(words[i + 1])));
   return {
     intent,
     item_text: itemWords.join(' ') || null,
     quantity: qty,
-    unit: qty != null ? 'strip' : null,
+    unit: counted?.unit ?? null,
     rack: intent === 'move' ? racks.at(-1) ?? null : racks[0] ?? null,
     shelf: extractShelf(t),
     language: lang,
@@ -241,7 +253,7 @@ export async function parseUtterance(text, lang, brands) {
     const quantity = Number.isInteger(p.quantity) && p.quantity > 0 && p.quantity <= 10000 ? p.quantity : null;
     const shelf = Number.isInteger(p.shelf) && p.shelf > 0 && p.shelf < 20 ? p.shelf : null;
     return {
-      intent: p.intent, item_text: p.item_text || null, unit: p.unit || null,
+      intent: p.intent, item_text: p.item_text || null, unit: p.unit === 'tablet' ? 'tablet' : p.unit ? 'strip' : null,
       rack: rack ?? rules.rack, quantity: quantity ?? rules.quantity, shelf: shelf ?? rules.shelf, language: lang, source: 'sarvam-llm',
     };
   } catch (e) {

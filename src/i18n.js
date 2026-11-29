@@ -48,9 +48,9 @@ const S = {
 };
 
 export const EXAMPLES = {
-  hi: ['Dolo 650 kahan hai?', 'Azithral hai kya?', 'Dolo 650 ke 20 strip B3 mein rakhe'],
-  te: ['Dolo 650 ekkada undi?', 'Azithral unda?', 'Dolo 650 20 strips B3 lo pettanu'],
-  en: ['Where is Dolo 650?', 'Is Azithral in stock?', 'Put 20 strips of Dolo 650 in B3'],
+  hi: ['Dolo 650 kahan hai?', 'Azithral hai kya?', 'Dolo 650 ke 20 strip B3 mein rakhe', 'Dolo 650 ki 5 goli di'],
+  te: ['Dolo 650 ekkada undi?', 'Azithral unda?', 'Dolo 650 20 strips B3 lo pettanu', 'Dolo 650 aidu maatralu ichanu'],
+  en: ['Where is Dolo 650?', 'Is Azithral in stock?', 'Put 20 strips of Dolo 650 in B3', 'Sold 5 tablets of Dolo 650'],
 };
 
 export const UNITS = {
@@ -58,6 +58,20 @@ export const UNITS = {
   hi: { strip: 'स्ट्रिप', bottle: 'बोतल', tube: 'ट्यूब', vial: 'वायल', sachet: 'पाउच' },
   te: { strip: 'స్ట్రిప్స్', bottle: 'బాటిల్స్', tube: 'ట్యూబ్స్', vial: 'వయల్స్', sachet: 'సాషెలు' },
 };
-export const qty = (n, unit, lang) => `${n} ${UNITS[lang]?.[unit] || unit}`;
+const BASE = {
+  en: { tablet: ['tablet', 'tablets'], capsule: ['capsule', 'capsules'] },
+  hi: { tablet: ['गोली', 'गोली'], capsule: ['कैप्सूल', 'कैप्सूल'] },
+  te: { tablet: ['మాత్ర', 'మాత్రలు'], capsule: ['క్యాప్సూల్', 'క్యాప్సూల్స్'] },
+};
+/** n base units of item `it` (stock is kept in tablets): "41 strips + 10 tablets". Mirrors server/replies.js. */
+export const qty = (n, it, lang) => {
+  const l = BASE[lang] ? lang : 'en', pack = it.pack || 1, unitWord = UNITS[l][it.unit] || it.unit;
+  if (pack <= 1) return `${n} ${unitWord}`;
+  const strips = Math.floor(n / pack), loose = n % pack, [one, many] = BASE[l][/capsule/i.test(it.form || '') ? 'capsule' : 'tablet'];
+  const parts = [];
+  if (strips) parts.push(`${strips} ${unitWord}`);
+  if (loose || !strips) parts.push(`${loose} ${loose === 1 ? one : many}`);
+  return parts.join(' + ');
+};
 
 export const t = (lang, key) => S[key]?.[lang] ?? S[key]?.en ?? key;

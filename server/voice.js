@@ -29,14 +29,29 @@ function newPending(p) {
 }
 
 // before -> after, so the confirm card shows what WILL change, not the current tag
-const diffOf = (item, to) => ({ brand: item.brand, unit: item.unit, rack: [item.rack, to.rack ?? item.rack], qty: [item.qty, to.qty ?? item.qty], shelf: [item.shelf, to.shelf ?? item.shelf] });
+const diffOf = (item, to) => ({ brand: item.brand, unit: item.unit, pack: item.pack, form: item.form, rack: [item.rack, to.rack ?? item.rack], qty: [item.qty, to.qty ?? item.qty], shelf: [item.shelf, to.shelf ?? item.shelf] });
 
 function askPut(item, delta, rack, shelf, lang, base) {
   rack ||= item.rack;
   shelf ??= rack === item.rack ? item.shelf : 1;
-  const summary = `Add ${qtyText(delta, item.unit, 'en')} of ${item.brand} to ${rack} (${item.qty} → ${item.qty + delta})`;
+  const summary = `Add ${qtyText(delta, item, 'en')} of ${item.brand} to ${rack} (${item.qty} → ${item.qty + delta})`;
   const diff = diffOf(item, { rack, shelf, qty: item.qty + delta });
   return { ...base, say: T.confirmPut(item, delta, rack, lang), kind: 'confirm', item, pending: newPending({ kind: 'put_away', itemId: item.id, delta, rack, shelf, summary, diff }) };
+}
+function askSale(item, delta, lang, base) {
+  if (delta > item.qty) return { ...base, say: T.notEnough(item, delta, lang), kind: 'item', item };
+  const summary = `Sold ${qtyText(delta, item, 'en')} of ${item.brand} (${item.qty} → ${item.qty - delta})`;
+  const diff = diffOf(item, { qty: item.qty - delta });
+  return { ...base, say: T.confirmSale(item, delta, lang), kind: 'confirm', item, pending: newPending({ kind: 'sale', itemId: item.id, delta, summary, diff }) };
+}
+// a spoken count -> base units: "5 goli" = 5 tablets, "2 strip" (or no unit) = 2 x pack
+const toBase = (n, unit, item) => (unit === 'tablet' ? n : n * (item.pack || 1));
+// quantity: what the speaker said, never a strength that is part of the brand ("650")
+function spokenQty(parsed, text, item) {
+  if (parsed.quantity) return toBase(parsed.quantity, parsed.unit, item);
+  const brandNums = `${item.brand} ${item.aliases}`.match(/\d+/g)?.map(Number) || [];
+  const x = extractNumbers(text).find((v) => v.n > 0 && !brandNums.includes(v.n));
+  return x ? toBase(x.n, x.unit, item) : null;
 }
 function askMove(item, rack, shelf, lang, base) {
   const summary = `Move ${item.brand} from ${item.rack} to ${rack}`;
@@ -61,7 +76,9 @@ export function confirm(id, yes, lang, emit) {
   }
   const cur = getItem(p.itemId);
   if (!cur) return { say: T.expired(lang), kind: 'message' };
-  const patch = p.kind === 'put_away' ? { qty: cur.qty + p.delta, rack: p.rack, shelf: p.shelf } : { rack: p.rack, shelf: p.shelf };
+  if (p.kind === 'sale' && p.delta > cur.qty) return { say: T.notEnough(cur, p.delta, lang), kind: 'message' }; // sold elsewhere meanwhile
+  const patch = p.kind === 'put_away' ? { qty: cur.qty + p.delta, rack: p.rack, shelf: p.shelf }
+    : p.kind === 'sale' ? { qty: cur.qty - p.delta } : { rack: p.rack, shelf: p.shelf };
   const item = saveItem(cur.id, patch, p.summary, 'voice');
   emit({ type: 'items' });
   emit({ type: 'highlight', rack: item.rack });
@@ -81,9 +98,13 @@ export async function handleUtterance({ text, lang, replyLang, pendingId, itemId
     if (open.kind === 'need_qty' || open.kind === 'need_rack') {
       // "How many strips?" -> "20"; "Which rack?" -> "C3". Anything else is a new request.
       const item = getItem(open.itemId);
-      const n = open.kind === 'need_qty' && extractNumbers(text).map((x) => x.n).find((v) => v > 0);
+      const x = open.kind === 'need_qty' && extractNumbers(text).find((v) => v.n > 0);
       const rack = open.kind === 'need_rack' && extractRacks(text).at(-1);
-      if (item && n) { pending.delete(pendingId); return askPut(item, n, open.rack, open.shelf, lang, {}); }
+      if (item && x) {
+        pending.delete(pendingId);
+        const n = toBase(x.n, x.unit, item);
+        return open.sale ? askSale(item, n, lang, {}) : askPut(item, n, open.rack, open.shelf, lang, {});
+      }
       if (item && rack && rack !== item.rack) { pending.delete(pendingId); return askMove(item, rack, extractShelf(text), lang, {}); }
       if (isNo(text)) { pending.delete(pendingId); return { say: T.cancelled(lang), kind: 'cancelled' }; }
     } else {
@@ -133,14 +154,13 @@ export async function handleUtterance({ text, lang, replyLang, pendingId, itemId
     return { ...base, ...stockReply(item, items, lang, intent), highlightRack: item.rack };
   }
 
-  if (intent === 'put_away') {
-    // quantity: what the speaker said, never a strength that is part of the brand ("650")
-    const brandNums = `${item.brand} ${item.aliases}`.match(/\d+/g)?.map(Number) || [];
-    const delta = parsed.quantity ?? extractNumbers(text).map((x) => x.n).find((n) => !brandNums.includes(n)) ?? null;
+  if (intent === 'put_away' || intent === 'sale') {
+    const sale = intent === 'sale';
+    const delta = spokenQty(parsed, text, item);
     if (!delta || delta <= 0) {
-      return { ...base, say: T.askQty(item, lang), kind: 'item', item, pending: newPending({ kind: 'need_qty', itemId: item.id, rack: parsed.rack, shelf: parsed.shelf, summary: '' }) };
+      return { ...base, say: T.askQty(item, lang), kind: 'item', item, pending: newPending({ kind: 'need_qty', sale, itemId: item.id, rack: parsed.rack, shelf: parsed.shelf, summary: '' }) };
     }
-    return askPut(item, delta, parsed.rack, parsed.shelf, lang, base);
+    return sale ? askSale(item, delta, lang, base) : askPut(item, delta, parsed.rack, parsed.shelf, lang, base);
   }
 
   if (intent === 'move') {

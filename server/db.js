@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { SEED } from './seed.js';
+import { SEED, PACK } from './seed.js';
 
 const path = process.env.DB_PATH || 'data/dawakhoj.db';
 if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -17,8 +17,9 @@ CREATE TABLE IF NOT EXISTS items (
   unit TEXT NOT NULL DEFAULT 'strip',
   rack TEXT NOT NULL DEFAULT 'Counter drawer',
   shelf INTEGER NOT NULL DEFAULT 1,
-  qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
-  reorder INTEGER NOT NULL DEFAULT 5,
+  qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0), -- base units: tablets/capsules, or whole bottles/tubes
+  pack INTEGER NOT NULL DEFAULT 1 CHECK (pack >= 1), -- tablets per strip (1 = counted whole)
+  reorder INTEGER NOT NULL DEFAULT 5, -- base units
   expiry TEXT,
   rx INTEGER NOT NULL DEFAULT 0,
   aliases TEXT NOT NULL DEFAULT '',
@@ -34,14 +35,25 @@ CREATE TABLE IF NOT EXISTS changes (
   undone INTEGER NOT NULL DEFAULT 0
 );`);
 
-const FIELDS = ['brand', 'salt', 'strength', 'form', 'unit', 'rack', 'shelf', 'qty', 'reorder', 'expiry', 'rx', 'aliases'];
+const FIELDS = ['brand', 'salt', 'strength', 'form', 'unit', 'pack', 'rack', 'shelf', 'qty', 'reorder', 'expiry', 'rx', 'aliases'];
+
+// One-time migration for databases made before tablet counting: add pack, convert strips to tablets.
+if (!db.prepare('PRAGMA table_info(items)').all().some((c) => c.name === 'pack')) {
+  db.exec('BEGIN');
+  db.exec('ALTER TABLE items ADD COLUMN pack INTEGER NOT NULL DEFAULT 1');
+  for (const [brand, pack] of Object.entries(PACK)) {
+    db.prepare('UPDATE items SET pack = ?, qty = qty * ?, reorder = reorder * ? WHERE brand = ?').run(pack, pack, pack, brand);
+  }
+  db.exec('COMMIT');
+}
 
 const isoInDays = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 
 export function seedIfEmpty() {
   if (db.prepare('SELECT COUNT(*) c FROM items').get().c > 0) return;
   for (const s of SEED) {
-    insertRow({ ...s, expiry: typeof s.expiry === 'number' ? isoInDays(s.expiry) : s.expiry, aliases: s.aliases.join('|') });
+    const pack = PACK[s.brand] || 1; // seed lists strips; store tablets
+    insertRow({ ...s, pack, qty: s.qty * pack, reorder: s.reorder * pack, expiry: typeof s.expiry === 'number' ? isoInDays(s.expiry) : s.expiry, aliases: s.aliases.join('|') });
   }
 }
 
@@ -79,7 +91,8 @@ export function saveItem(id, patch, summary, source) {
   return getItem(id);
 }
 
-export const lastChange = () => db.prepare('SELECT * FROM changes WHERE undone = 0 AND source != ? ORDER BY id DESC LIMIT 1').get('undo');
+// a change logged before tablet counting has no pack in its snapshot; restoring it would put strip counts back
+export const lastChange = () => db.prepare(`SELECT * FROM changes WHERE undone = 0 AND source != ? AND (before IS NULL OR before LIKE '%"pack":%') ORDER BY id DESC LIMIT 1`).get('undo');
 export const recentChanges = (n = 20) => db.prepare('SELECT * FROM changes ORDER BY id DESC LIMIT ?').all(n).map(clean);
 
 export function undoChange(change) {

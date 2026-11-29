@@ -50,3 +50,15 @@ export const SEED = [
   S('Huminsulin R', 'Insulin human (regular)', '40 IU/ml', 'injection', 'vial', 'Fridge', 2, 2, 3, '2027-01-31', 1, ['huminsulin', 'ह्यूमिनसुलिन', 'హ్యూమిన్సులిన్']),
   S('Vicks Action 500', 'Paracetamol + Phenylephrine + Caffeine', '500 mg + 10 mg + 30 mg', 'tablet', 'strip', 'Counter drawer', 1, 24, 10, '2027-08-31', 0, ['vicks', 'vicks action', 'विक्स', 'విక్స్']),
 ];
+
+// Tablets (or capsules) per strip; bottle/tube/vial/sachet items are counted whole (1).
+// Stock is stored in these base units so loose tablets can be sold: 41 strips + 10 tablets.
+// Typical Indian pack sizes, examples only: check before real use.
+export const PACK = {
+  'Dolo 650': 15, 'Calpol 650': 15, 'Crocin 650': 15, 'Crocin Advance': 15, 'Azithral 500': 5, 'Azee 500': 5,
+  'Augmentin 625 Duo': 10, 'Pan-D': 15, 'Omez 20': 15, 'Rantac 150': 30, 'Aciloc 150': 30, 'Allegra 120': 10,
+  'Cetzine 10': 10, 'Montair LC': 10, 'Digene': 15, 'Combiflam': 20, 'Saridon': 10, 'Disprin': 10, 'Dolonex DT': 15,
+  'Telma 40': 15, 'Glycomet 500': 10, 'Thyronorm 50': 100, 'Amlong 5': 15, 'Ecosprin 75': 14, 'Atorva 10': 15,
+  'Metrogyl 400': 15, 'Norflox 400': 10, 'Cifran 500': 10, 'Becosules': 20, 'Shelcal 500': 15, 'Limcee': 15,
+  'Zincovit': 15, 'Neurobion Forte': 30, 'Vicks Action 500': 10,
+};

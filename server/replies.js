@@ -13,7 +13,23 @@ const W = {
 };
 
 const L = (lang) => (['hi', 'te', 'en'].includes(lang) ? lang : 'en');
-export const qtyText = (n, unit, lang) => `${n} ${UNITS[L(lang)][unit] || unit}`;
+const BASE = {
+  en: { tablet: ['tablet', 'tablets'], capsule: ['capsule', 'capsules'] },
+  hi: { tablet: ['गोली', 'गोली'], capsule: ['कैप्सूल', 'कैप्सूल'] },
+  te: { tablet: ['మాత్ర', 'మాత్రలు'], capsule: ['క్యాప్సూల్', 'క్యాప్సూల్స్'] },
+};
+const baseKind = (it) => (/capsule/i.test(it.form || '') ? 'capsule' : 'tablet');
+/** n base units of item `it` as people say it: "41 strips + 10 tablets", "5 tablets", "6 bottles". */
+export const qtyText = (n, it, lang) => {
+  const l = L(lang), pack = it.pack || 1, unitWord = UNITS[l][it.unit] || it.unit;
+  if (pack <= 1) return `${n} ${unitWord}`;
+  const strips = Math.floor(n / pack), loose = n % pack, [one, many] = BASE[l][baseKind(it)];
+  const parts = [];
+  if (strips) parts.push(`${strips} ${unitWord}`);
+  if (loose || !strips) parts.push(`${loose} ${loose === 1 ? one : many}`);
+  return parts.join(' + ');
+};
+export const baseWord = (it, lang) => BASE[L(lang)][baseKind(it)][1];
 export const rackText = (rack, lang) => (W[L(lang)][rack] ? W[L(lang)][rack] : `${W[L(lang)].rack} ${rack}`);
 const place = (it, lang) => `${rackText(it.rack, lang)}, ${W[L(lang)].shelf} ${it.shelf}`;
 export const monthYear = (iso, lang) =>
@@ -23,14 +39,14 @@ const pick = (lang, o) => o[L(lang)];
 
 export const T = {
   found: (it, lang) => pick(lang, {
-    en: `${it.brand}: ${place(it, lang)}, ${qtyText(it.qty, it.unit, lang)}, nearest expiry ${monthYear(it.expiry, lang)}.`,
-    hi: `${it.brand}: ${place(it, lang)}, ${qtyText(it.qty, it.unit, lang)}, एक्सपायरी ${monthYear(it.expiry, lang)}.`,
-    te: `${it.brand}: ${place(it, lang)}, ${qtyText(it.qty, it.unit, lang)}, ఎక్స్‌పైరీ ${monthYear(it.expiry, lang)}.`,
+    en: `${it.brand}: ${place(it, lang)}, ${qtyText(it.qty, it, lang)}, nearest expiry ${monthYear(it.expiry, lang)}.`,
+    hi: `${it.brand}: ${place(it, lang)}, ${qtyText(it.qty, it, lang)}, एक्सपायरी ${monthYear(it.expiry, lang)}.`,
+    te: `${it.brand}: ${place(it, lang)}, ${qtyText(it.qty, it, lang)}, ఎక్స్‌పైరీ ${monthYear(it.expiry, lang)}.`,
   }),
   inStock: (it, lang) => pick(lang, {
-    en: `Yes, ${it.brand}: ${qtyText(it.qty, it.unit, lang)} in ${place(it, lang)}.`,
-    hi: `हाँ, ${it.brand}: ${qtyText(it.qty, it.unit, lang)}, ${place(it, lang)}.`,
-    te: `ఉంది, ${it.brand}: ${qtyText(it.qty, it.unit, lang)}, ${place(it, lang)}.`,
+    en: `Yes, ${it.brand}: ${qtyText(it.qty, it, lang)} in ${place(it, lang)}.`,
+    hi: `हाँ, ${it.brand}: ${qtyText(it.qty, it, lang)}, ${place(it, lang)}.`,
+    te: `ఉంది, ${it.brand}: ${qtyText(it.qty, it, lang)}, ${place(it, lang)}.`,
   }),
   outOfStock: (it, lang) => pick(lang, {
     en: `${it.brand} is out of stock.`,
@@ -44,9 +60,9 @@ export const T = {
     te: `అదే సాల్ట్: ${alts.map((a) => `${a.brand}, ${rackText(a.rack, lang)}`).join('; ')}. మార్చే ముందు దయచేసి సరిచూసుకోండి.`,
   }),
   confirmPut: (it, n, rack, lang) => pick(lang, {
-    en: `Add ${qtyText(n, it.unit, lang)} of ${it.brand} to ${rackText(rack, lang)}? Say yes or no.`,
-    hi: `${it.brand} की ${qtyText(n, it.unit, lang)} ${rackText(rack, lang)} में जोड़ें? हाँ या नहीं बोलिए.`,
-    te: `${it.brand} ${qtyText(n, it.unit, lang)} ${rackText(rack, lang)}లో జోడించాలా? అవును లేదా వద్దు చెప్పండి.`,
+    en: `Add ${qtyText(n, it, lang)} of ${it.brand} to ${rackText(rack, lang)}? Say yes or no.`,
+    hi: `${it.brand} की ${qtyText(n, it, lang)} ${rackText(rack, lang)} में जोड़ें? हाँ या नहीं बोलिए.`,
+    te: `${it.brand} ${qtyText(n, it, lang)} ${rackText(rack, lang)}లో జోడించాలా? అవును లేదా వద్దు చెప్పండి.`,
   }),
   confirmMove: (it, rack, lang) => pick(lang, {
     en: `Move ${it.brand} from ${rackText(it.rack, lang)} to ${rackText(rack, lang)}? Say yes or no.`,
@@ -59,23 +75,33 @@ export const T = {
     te: `చివరి మార్పు వెనక్కి తీసుకోవాలా: ${summary}? అవును లేదా వద్దు చెప్పండి.`,
   }),
   confirmUndoItem: (b, lang) => pick(lang, {
-    en: `Undo the last change to ${b.brand}? It goes back to ${qtyText(b.qty, b.unit, lang)} in ${rackText(b.rack, lang)}. Say yes or no.`,
-    hi: `${b.brand} का पिछला बदलाव वापस करें? फिर से ${qtyText(b.qty, b.unit, lang)}, ${rackText(b.rack, lang)}. हाँ या नहीं बोलिए.`,
-    te: `${b.brand} చివరి మార్పు వెనక్కి తీసుకోవాలా? మళ్ళీ ${qtyText(b.qty, b.unit, lang)}, ${rackText(b.rack, lang)}. అవును లేదా వద్దు చెప్పండి.`,
+    en: `Undo the last change to ${b.brand}? It goes back to ${qtyText(b.qty, b, lang)} in ${rackText(b.rack, lang)}. Say yes or no.`,
+    hi: `${b.brand} का पिछला बदलाव वापस करें? फिर से ${qtyText(b.qty, b, lang)}, ${rackText(b.rack, lang)}. हाँ या नहीं बोलिए.`,
+    te: `${b.brand} చివరి మార్పు వెనక్కి తీసుకోవాలా? మళ్ళీ ${qtyText(b.qty, b, lang)}, ${rackText(b.rack, lang)}. అవును లేదా వద్దు చెప్పండి.`,
+  }),
+  confirmSale: (it, n, lang) => pick(lang, {
+    en: `Remove ${qtyText(n, it, lang)} of ${it.brand} as sold? ${qtyText(it.qty - n, it, lang)} will be left. Say yes or no.`,
+    hi: `${it.brand} की ${qtyText(n, it, lang)} बिक्री में घटाएँ? ${qtyText(it.qty - n, it, lang)} बचेंगी. हाँ या नहीं बोलिए.`,
+    te: `${it.brand} ${qtyText(n, it, lang)} అమ్మినట్టు తీసేయాలా? ${qtyText(it.qty - n, it, lang)} మిగులుతాయి. అవును లేదా వద్దు చెప్పండి.`,
+  }),
+  notEnough: (it, n, lang) => pick(lang, {
+    en: `Only ${qtyText(it.qty, it, lang)} of ${it.brand} in stock, not ${qtyText(n, it, lang)}. Nothing changed.`,
+    hi: `${it.brand} सिर्फ़ ${qtyText(it.qty, it, lang)} है, ${qtyText(n, it, lang)} नहीं. कुछ नहीं बदला.`,
+    te: `${it.brand} ${qtyText(it.qty, it, lang)} మాత్రమే ఉంది, ${qtyText(n, it, lang)} లేదు. ఏమీ మారలేదు.`,
   }),
   saved: (it, lang) => pick(lang, {
-    en: `Saved. ${it.brand}: ${qtyText(it.qty, it.unit, lang)} in ${place(it, lang)}.`,
-    hi: `सेव हो गया. ${it.brand}: ${qtyText(it.qty, it.unit, lang)}, ${place(it, lang)}.`,
-    te: `సేవ్ అయింది. ${it.brand}: ${qtyText(it.qty, it.unit, lang)}, ${place(it, lang)}.`,
+    en: `Saved. ${it.brand}: ${qtyText(it.qty, it, lang)} in ${place(it, lang)}.`,
+    hi: `सेव हो गया. ${it.brand}: ${qtyText(it.qty, it, lang)}, ${place(it, lang)}.`,
+    te: `సేవ్ అయింది. ${it.brand}: ${qtyText(it.qty, it, lang)}, ${place(it, lang)}.`,
   }),
   undone: (lang) => pick(lang, { en: 'Undone. The last change was reverted.', hi: 'पिछला बदलाव वापस कर दिया.', te: 'చివరి మార్పు వెనక్కి తీసుకున్నాం.' }),
   nothingToUndo: (lang) => pick(lang, { en: 'There is no change to undo.', hi: 'वापस करने के लिए कोई बदलाव नहीं है.', te: 'వెనక్కి తీసుకోవడానికి మార్పు లేదు.' }),
   cancelled: (lang) => pick(lang, { en: 'Cancelled. Nothing changed.', hi: 'रद्द किया. कुछ नहीं बदला.', te: 'రద్దు చేశాం. ఏమీ మారలేదు.' }),
   expired: (lang) => pick(lang, { en: 'That confirmation expired. Please say it again.', hi: 'पुष्टि का समय निकल गया, फिर से बोलिए.', te: 'నిర్ధారణ సమయం ముగిసింది, మళ్ళీ చెప్పండి.' }),
   askQty: (it, lang) => pick(lang, {
-    en: `How many ${UNITS.en[it.unit] || it.unit} of ${it.brand}? Nothing changed.`,
-    hi: `${it.brand} की कितनी ${UNITS.hi[it.unit] || it.unit}? कुछ नहीं बदला.`,
-    te: `${it.brand} ఎన్ని ${UNITS.te[it.unit] || it.unit}? ఏమీ మారలేదు.`,
+    en: `How many ${UNITS.en[it.unit] || it.unit}${it.pack > 1 ? ` or ${baseWord(it, 'en')}` : ''} of ${it.brand}? Nothing changed yet.`,
+    hi: `${it.brand} की कितनी ${UNITS.hi[it.unit] || it.unit}${it.pack > 1 ? ` या ${baseWord(it, 'hi')}` : ''}? अभी कुछ नहीं बदला.`,
+    te: `${it.brand} ఎన్ని ${UNITS.te[it.unit] || it.unit}${it.pack > 1 ? ` లేదా ${baseWord(it, 'te')}` : ''}? ఇంకా ఏమీ మారలేదు.`,
   }),
   askRack: (it, lang) => pick(lang, {
     en: `Which rack should ${it.brand} move to? It is in ${rackText(it.rack, lang)} now. Nothing changed.`,

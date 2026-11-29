@@ -87,6 +87,7 @@ function cleanItem(body) {
   for (const f of FIELDS) if (body[f] !== undefined) r[f] = body[f];
   if (r.brand !== undefined) r.brand = String(r.brand).trim();
   for (const f of ['shelf', 'qty', 'reorder']) if (r[f] !== undefined) r[f] = Math.max(0, parseInt(r[f], 10) || 0);
+  if (r.pack !== undefined) r.pack = Math.min(1000, Math.max(1, parseInt(r.pack, 10) || 1));
   if (r.rx !== undefined) r.rx = r.rx === true || r.rx === 1 || /^(1|true|yes|y)$/i.test(String(r.rx)) ? 1 : 0;
   if (r.rack !== undefined && !RACKS.includes(r.rack)) throw new Error(`Unknown rack "${r.rack}"`);
   if (r.expiry && !/^\d{4}-\d{2}-\d{2}$/.test(r.expiry)) throw new Error('Expiry must be YYYY-MM-DD');
@@ -118,7 +119,8 @@ app.put('/api/items/:id', (req, res) => {
 });
 
 // ---------- CSV ----------
-const CSV_COLS = ['brand', 'salt', 'strength', 'form', 'unit', 'rack', 'shelf', 'qty', 'reorder', 'expiry', 'rx', 'aliases'];
+// qty and reorder are in tablets (or whole bottles/tubes when pack is 1)
+const CSV_COLS = ['brand', 'salt', 'strength', 'form', 'unit', 'pack', 'rack', 'shelf', 'qty', 'reorder', 'expiry', 'rx', 'aliases'];
 const csvCell = (v) => (/[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ''));
 
 app.get('/api/items.csv', (req, res) => {

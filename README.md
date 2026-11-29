@@ -66,9 +66,11 @@ Copy `.env.example` to `.env` (loaded automatically by `npm run dev` / `npm star
 
 Safety rules in the code:
 
-- Stock never changes without confirmation: put-away, move and undo are read back and saved only after "haan / avunu / yes" or a tap on Confirm. "nahi / vaddu / cancel" discards.
+- Stock never changes without confirmation: put-away, sale, move and undo are read back and saved only after "haan / avunu / yes" or a tap on Confirm. "nahi / vaddu / cancel" discards.
 - Out of stock: same-salt items are shown as information only, always with "Please check before substituting". There is no substitute action anywhere.
 - "Rx only" badge on prescription items.
+- Sales: "Dolo 650 ki 5 goli di", "2 strips ichanu", "sold 5 tablets of Dolo 650" → "Remove 5 tablets…? 41 strips + 10 tablets will be left" → yes. A sale larger than the stock is refused.
+- Stock is counted in tablets (or capsules). Each item has a pack size (tablets per strip; 1 for bottles, tubes, vials). Screens and replies show "41 strips + 10 tablets". "goli / tablet / maatra" counts single tablets; "strip / patta" or no unit counts whole strips. The seed pack sizes are typical examples, check them for real use. Older databases are converted once on start (strips × pack); changes logged before that are not undoable.
 - Every change is logged (`changes` table); "galat hai / undo" reverts the last one (after confirmation).
 
 ## Docker without Compose
@@ -100,6 +102,7 @@ Things to try on the phone:
 - Hindi: "Dolo 650 kahan hai?" → rack B3, shelf 2, 42 strips, March 2027.
 - Telugu: "Dolo 650 ekkada undi?"
 - Put-away: "Crocin Advance 20 strip rack C2 mein rakha" → "haan" → desktop shows 50 strips and highlights C2.
+- Sale: "Dolo 650 ki 5 goli di" → "haan" → desktop shows 41 strips + 10 tablets.
 - Out of stock: "Azithral hai kya?" → Azee 500 shown as same-salt info with the safety line.
 - "Pan-D ko A1 se D4 shift kiya", "kya expire hone wala hai", "low stock", "galat hai".
 

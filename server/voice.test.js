@@ -11,7 +11,8 @@ seedIfEmpty();
 const events = [];
 const emit = (e) => events.push(e);
 const say = (text, lang = 'hi', pendingId) => handleUtterance({ text, lang, pendingId }, emit);
-const qty = (brand) => allItems().find((i) => i.brand === brand).qty;
+const qty = (brand) => allItems().find((i) => i.brand === brand).qty; // tablets
+const pack = (brand) => allItems().find((i) => i.brand === brand).pack;
 
 test('Done 1: "Dolo 650 kahan hai?" gives rack, shelf, qty, expiry', async () => {
   const r = await say('Dolo 650 kahan hai?', 'en');
@@ -37,10 +38,10 @@ test('Done 2: put-away needs confirmation, then changes qty and highlights rack'
   assert.equal(qty('Crocin Advance'), before, 'no change before confirmation');
   events.length = 0;
   const ok = await say('haan', 'hi', r.pending.id);
-  assert.equal(qty('Crocin Advance'), before + 20);
+  assert.equal(qty('Crocin Advance'), before + 20 * pack('Crocin Advance'));
   assert.ok(events.some((e) => e.type === 'highlight' && e.rack === 'C2'));
   assert.ok(events.some((e) => e.type === 'items'));
-  assert.equal(ok.item.qty, before + 20);
+  assert.equal(ok.item.qty, before + 20 * pack('Crocin Advance'));
 });
 
 test('cancel discards a put-away; undo reverts the last change after confirmation', async () => {
@@ -51,7 +52,7 @@ test('cancel discards a put-away; undo reverts the last change after confirmatio
   const u = await say('galat hai');
   assert.equal(u.kind, 'confirm');
   await say('haan', 'hi', u.pending.id);
-  assert.equal(qty('Crocin Advance'), before - 20);
+  assert.equal(qty('Crocin Advance'), before - 20 * pack('Crocin Advance'));
 });
 
 test('Done 4: out-of-stock shows same-salt info with safety line, no substitution', async () => {
@@ -127,7 +128,7 @@ test('speak Telugu, reply in English', async () => {
   assert.equal(r.say, 'Dolo 650: rack B3, shelf 2, 42 strips, nearest expiry March 2027.');
   const p = await handleUtterance({ text: 'crocin advance iravai strips C2 lo pettanu', replyLang: 'en' }, () => {});
   assert.match(p.say, /^Add 20 strips of Crocin Advance to rack C2\?/);
-  assert.deepEqual(p.pending.diff.qty, [qty('Crocin Advance'), qty('Crocin Advance') + 20]);
+  assert.deepEqual(p.pending.diff.qty, [qty('Crocin Advance'), qty('Crocin Advance') + 20 * pack('Crocin Advance')]);
   const u = await handleUtterance({ text: 'vaddu', replyLang: 'en', pendingId: p.pending.id }, () => {});
   assert.equal(u.say, 'Cancelled. Nothing changed.');
 });
@@ -142,4 +143,42 @@ test('follow-up answers: "how many?" then "20", "which rack?" then "D5"', async 
   assert.equal(m.pending.ask, 'need_rack');
   const c2 = await say('D5', 'hi', m.pending.id);
   assert.deepEqual(c2.pending.diff.rack, ['D1', 'D5']);
+});
+
+test('sale: "5 goli diye" removes 5 tablets after yes; strips and loose tablets read back', async () => {
+  const before = qty('Dolo 650'); // 42 strips of 15
+  const r = await say('Dolo 650 ki 5 goli diye', 'en');
+  assert.equal(r.kind, 'confirm');
+  assert.equal(r.say, 'Remove 5 tablets of Dolo 650 as sold? 41 strips + 10 tablets will be left. Say yes or no.');
+  assert.equal(qty('Dolo 650'), before, 'no change before confirmation');
+  const ok = await say('haan', 'hi', r.pending.id);
+  assert.equal(ok.kind, 'saved');
+  assert.equal(qty('Dolo 650'), before - 5);
+  const s = await say('Dolo 650 2 strip sold', 'en');
+  assert.deepEqual(s.pending.diff.qty, [before - 5, before - 35]);
+  await say('no', 'en', s.pending.id);
+  const te = await handleUtterance({ text: 'dolo 650 rendu strips ichanu', replyLang: 'en' }, () => {});
+  assert.match(te.say, /^Remove 2 strips of Dolo 650 as sold\?/);
+  const u = await say('undo', 'en');
+  await say('yes', 'en', u.pending.id);
+  assert.equal(qty('Dolo 650'), before, 'undo restores the sale');
+});
+
+test('sale never goes below zero; asks "strips or tablets" when no count', async () => {
+  const r = await say('Azithral 500 2 strip becha', 'en'); // out of stock
+  assert.equal(r.kind, 'item');
+  assert.match(r.say, /^Only 0 tablets of Azithral 500 in stock/);
+  assert.equal(r.pending, undefined);
+  const q = await say('Dolo 650 becha', 'en');
+  assert.equal(q.pending.ask, 'need_qty');
+  assert.match(q.say, /strips or tablets/);
+  const c = await say('3 goli', 'en', q.pending.id);
+  assert.match(c.say, /^Remove 3 tablets of Dolo 650/);
+});
+
+test('"rakh diya" stays a put-away, not a sale', () => {
+  assert.equal(ruleParse('Dolo 650 20 strip B3 mein rakh diya').intent, 'put_away');
+  assert.equal(ruleParse('Dolo 650 5 goli de di').intent, 'sale');
+  assert.equal(ruleParse('Dolo 650 5 goli de di').unit, 'tablet');
+  assert.equal(ruleParse('Dolo 650 5 goli de di').item_text, 'dolo 650');
 });

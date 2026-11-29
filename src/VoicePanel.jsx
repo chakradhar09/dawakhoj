@@ -225,7 +225,7 @@ function Tag({ it, k, compact }) {
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-lg pb-1">
             <dt className="text-ink-2">{t(k, 'shelf')}</dt><dd className="font-bold tag-num">{it.shelf}</dd>
             <dt className="text-ink-2">{t(k, 'inStock')}</dt>
-            <dd className={`font-bold tag-num ${it.qty === 0 ? 'text-out' : ''}`}>{it.qty === 0 ? t(k, 'outOfStock') : qty(it.qty, it.unit, k)}</dd>
+            <dd className={`font-bold tag-num ${it.qty === 0 ? 'text-out' : ''}`}>{it.qty === 0 ? t(k, 'outOfStock') : qty(it.qty, it, k)}</dd>
             <dt className="text-ink-2">{t(k, 'expiry')}</dt>
             <dd className={`font-bold tag-num ${exp === 'ok' ? '' : 'text-amber'}`}>{expiryLabel(it.expiry, k)}</dd>
           </dl>
@@ -256,7 +256,7 @@ function Diff({ d, k }) {
         {row(t(k, 'rack'), d.rack, undefined, true) || (
           <div className="flex items-baseline gap-3"><span className="text-ink-2 w-20 shrink-0">{t(k, 'rack')}</span><span className="tag-code text-4xl">{d.rack[0]}</span></div>
         )}
-        {row(t(k, 'inStock'), d.qty, (n) => qty(n, d.unit, k))}
+        {row(t(k, 'inStock'), d.qty, (n) => qty(n, d, k))}
         {row(t(k, 'shelf'), d.shelf)}
       </div>
     </article>
@@ -286,7 +286,7 @@ function Answer({ r, k, onPick, onUndo }) {
             {r.alternatives.map((a) => (
               <li key={a.id} className="flex justify-between items-center gap-2 text-lg py-0.5">
                 <span>{a.brand} {!!a.rx && <RxBadge />}</span>
-                <span className="tag-num"><b className="tag-code text-2xl">{a.rack}</b>, {qty(a.qty, a.unit, k)}</span>
+                <span className="tag-num"><b className="tag-code text-2xl">{a.rack}</b>, {qty(a.qty, a, k)}</span>
               </li>
             ))}
           </ul>
@@ -316,7 +316,7 @@ function Answer({ r, k, onPick, onUndo }) {
             {r.list.map((i) => (
               <li key={i.id} className="px-3 py-2 flex justify-between gap-2 items-baseline">
                 <span>{i.brand}</span>
-                <span className="tag-num text-ink-2"><b className="tag-code text-xl text-ink">{i.rack}</b>, {qty(i.qty, i.unit, k)} {t(k, 'left')}, {expiryLabel(i.expiry, k)}</span>
+                <span className="tag-num text-ink-2"><b className="tag-code text-xl text-ink">{i.rack}</b>, {qty(i.qty, i, k)} {t(k, 'left')}, {expiryLabel(i.expiry, k)}</span>
               </li>
             ))}
           </ul>
