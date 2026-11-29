@@ -1,6 +1,6 @@
 # Round 1 · Activity 3 · Impact
 
-Submitted text (passed the quality check).
+Final draft of the text we submitted in Round 1 (it passed the quality check).
 
 **Who benefits**
 

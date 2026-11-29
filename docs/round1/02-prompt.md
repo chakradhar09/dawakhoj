@@ -1,6 +1,6 @@
 # Round 1 · Activity 2 · Prompt
 
-Submitted prompt for an AI app builder (passed the quality check). This repo is the prototype built from it.
+Final draft of the prompt we submitted in Round 1 for an AI app builder (it passed the quality check). This repo is the prototype built from it.
 
 Build a working web app prototype called **DawaKhoj**: a voice-first stock and rack locator for small Indian pharmacies. Staff speak a question or stock update in Hindi, English, Telugu or a mix, and the app answers aloud and on screen with the medicine's rack, quantity and expiry.
 
