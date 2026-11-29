@@ -9,7 +9,19 @@ One web app, two layouts from the same URL:
 
 Both views update live over Server-Sent Events. Wide screens (≥1024 px) show voice and inventory side by side; phones get Voice / Stock tabs.
 
-## Run locally
+## Quick start (one command)
+
+Needs Docker. No `.env` and no keys are required.
+
+```powershell
+docker compose up
+```
+
+Open http://localhost:3001 and log in with any email and PIN `1234` (the login screen shows this in demo mode). Stock is kept in the `dawakhoj-data` Docker volume; `docker compose down -v` resets it to the 43 seed items.
+
+To configure it, copy `.env.example` to `.env` and fill in what you need; Compose loads it automatically if it exists.
+
+## Run without Docker
 
 Needs Node 22.13 or newer (uses the built-in `node:sqlite`).
 
@@ -18,7 +30,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3001 and log in with any email and the shop PIN (default `1234`). The database (`data/dawakhoj.db`) is created and seeded with 43 items on first start. Delete the `data` folder to reset.
+Open http://localhost:3001. The database (`data/dawakhoj.db`) is created and seeded on first start. Delete the `data` folder to reset.
 
 Production build: `npm run build`, then `npm start` (set `NODE_ENV=production`).
 
@@ -58,16 +70,14 @@ Safety rules in the code:
 - "Rx only" badge on prescription items.
 - Every change is logged (`changes` table); "galat hai / undo" reverts the last one (after confirmation).
 
-## Docker
+## Docker without Compose
 
 ```powershell
 docker build -t dawakhoj .
-docker run -p 3001:3001 -v dawakhoj-data:/data -e SHOP_PIN=4321 -e SESSION_SECRET=change-me dawakhoj
+docker run -p 3001:3001 -v dawakhoj-data:/data --env-file .env dawakhoj
 ```
 
-Add `-e ANTHROPIC_API_KEY=sk-ant-...` only if you want the optional Claude path.
-
-Any host that runs a Dockerfile (Render, Railway, Fly.io, Cloud Run) gives you an HTTPS link for Round 2. Keep `/data` on a persistent volume, or the stock resets on redeploy.
+Any host that runs a Dockerfile (Render, Railway, Fly.io, Cloud Run) gives you an HTTPS link. Keep `/data` on a persistent volume, or the stock resets on redeploy.
 
 ## Test voice on your Android phone
 
@@ -77,7 +87,7 @@ Chrome on Android only allows the microphone on HTTPS, so expose your laptop ove
    ```powershell
    winget install --id Cloudflare.cloudflared
    ```
-2. Start the app (`npm run dev`), then in a second terminal:
+2. Start the app (`docker compose up` or `npm run dev`), then in a second terminal:
    ```powershell
    cloudflared tunnel --url http://localhost:3001
    ```
