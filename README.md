@@ -46,7 +46,7 @@ Copy `.env.example` to `.env` (loaded automatically by `npm run dev` / `npm star
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | unset | Optional. Unset (the default) = keyword rules. Set = Claude (`claude-haiku-5-5`) for understanding, with keyword rules as fallback. Needs a pay-as-you-go key from console.anthropic.com (a Claude Pro/Max plan does not include API access). The key never reaches the browser. |
+| `SARVAM_API_KEY` | unset | Optional. Turns on Sarvam AI: Saaras v4 speech-to-text, Bulbul v4 Flash voice replies, and the Sarvam-105B LLM as a backup when the keyword rules don't understand. Unset = browser speech + keyword rules, and the app shows "Sarvam key not set, using browser speech". Get a key at dashboard.sarvam.ai (₹100 free credit on signup). |
 | `SHOP_PIN` | `1234` | Shop PIN for login. Change it. |
 | `SHOP_EMAILS` | unset | Optional comma-separated list of allowed emails. Unset = any email with the PIN. |
 | `SESSION_SECRET` | dev: fixed, prod: random | Signs login tokens. Set it in production so logins survive restarts. |
@@ -55,13 +55,13 @@ Copy `.env.example` to `.env` (loaded automatically by `npm run dev` / `npm star
 
 ## How a voice query works
 
-1. **Speech-to-text:** browser Web Speech API with the chosen language (`hi-IN`, `te-IN`, `en-IN`). All of it is in `src/speech.js` → `listen()`, the one function to swap for Sarvam AI later.
+1. **Speech-to-text** (`src/speech.js`, `server/sarvam.js`): with `SARVAM_API_KEY`, the phone records a short clip (stops 1.5 s after you go quiet), the server sends it to Sarvam `saaras:v4` in `translit` mode, so Hindi and Telugu come back in Latin script ("dolo 650 kahaan hai"). Without the key: the browser's Web Speech API in the chosen language (`hi-IN`, `te-IN`, `en-IN`).
 2. **Understanding** (`server/nlu.js`) turns the transcript into `{intent, item_text, quantity, unit, rack, shelf, language}`.
-   - **Default: keyword rules**, no API key needed: kahan / ekkada / where = find, hai kya / undha = stock_check, rakha / pettanu = put_away, shift = move, expire = list_expiring, kam / takkuva / low = list_low_stock. All 4 "Done when" checks pass on this path, tested on an Android phone in Hindi, Telugu and English.
-   - **Optional: Claude.** If `ANTHROPIC_API_KEY` is set, Claude returns the same JSON through structured outputs (2.5 s timeout). It copes better with unusual phrasing and unlisted brand spellings. On any error or timeout the keyword rules take over.
+   - **First: keyword rules**, no API key needed (romanized, Devanagari and Telugu-script keywords): kahan / ekkada / where = find, hai kya / undha = stock_check, rakha / pettanu = put_away, shift = move, expire = list_expiring, kam / takkuva / low = list_low_stock. All 4 "Done when" checks pass on this path, tested on an Android phone in Hindi, Telugu and English.
+   - **Backup: Sarvam LLM.** Only when the keyword rules return `unknown` and `SARVAM_API_KEY` is set, `sarvam-105b` returns the same JSON (json_schema, reasoning off, 4 s timeout). Its rack, quantity and shelf are validated by code; on any error the keyword result stands.
 3. **Matching:** fuzzy + phonetic matching over brand names and Hindi/Telugu-script aliases. If two items score close, it asks ("Crocin Advance or Crocin 650?") and shows buttons.
 4. **Action** (`server/voice.js`): code reads and writes every quantity, rack and date. The LLM never sees or computes stock numbers.
-5. **Reply** (`server/replies.js`): templates in Hindi, Telugu and English, spoken with `speechSynthesis`.
+5. **Reply** (`server/replies.js`): templates in Hindi, Telugu and English, spoken by Sarvam `bulbul:v4-flash` (voices `ritu_hi_medical`, `kavitha_te_conversation`, `ritu_en_medical`), or the browser's `speechSynthesis` without the key or on any error.
 
 Safety rules in the code:
 
