@@ -28,7 +28,8 @@ async function call(path, init, timeoutMs) {
 export async function speechToText(audio, mimeType, lang) {
   const form = new FormData();
   const ext = /ogg/.test(mimeType) ? 'ogg' : /mp4|m4a|aac/.test(mimeType) ? 'm4a' : /wav/.test(mimeType) ? 'wav' : 'webm';
-  form.append('file', new Blob([audio], { type: mimeType || 'audio/webm' }), `clip.${ext}`);
+  // Sarvam rejects codec parameters ("audio/webm;codecs=opus" -> 400 Invalid file type): send the bare type
+  form.append('file', new Blob([audio], { type: String(mimeType || 'audio/webm').split(';')[0].trim() }), `clip.${ext}`);
   form.append('model', 'saaras:v4');
   form.append('mode', 'translit');
   // 'unknown' = Sarvam auto-detects the spoken language (the "I speak: Auto" setting)
