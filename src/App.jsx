@@ -7,6 +7,8 @@ function Login() {
   const [email, setEmail] = useState('');
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
+  const [demoPin, setDemoPin] = useState(null);
+  useEffect(() => { api('/api/config').then((c) => setDemoPin(c.demoPin)).catch(() => {}); }, []);
   async function submit(e) {
     e.preventDefault();
     setErr('');
@@ -21,6 +23,7 @@ function Login() {
       <form onSubmit={submit} className="w-full max-w-sm bg-white rounded-2xl shadow p-6 space-y-4">
         <h1 className="text-3xl font-bold text-teal-800">DawaKhoj</h1>
         <p className="text-slate-600">Shop login</p>
+        {demoPin && <p className="rounded-lg bg-teal-50 border border-teal-200 p-3 text-teal-900">Demo mode: use any email and PIN <b>{demoPin}</b>.</p>}
         <label className="block">
           <span className="text-sm font-medium">Email</span>
           <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 text-lg" />

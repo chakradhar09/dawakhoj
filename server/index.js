@@ -45,6 +45,9 @@ app.post('/api/login', (req, res) => {
   res.json({ token: makeToken(email), email });
 });
 
+// public: lets the login screen show the demo PIN when no SHOP_PIN is configured (docker compose up with no .env)
+app.get('/api/config', (req, res) => res.json({ demoPin: process.env.SHOP_PIN ? null : '1234' }));
+
 app.use('/api', (req, res, next) => {
   const token = req.get('authorization')?.replace(/^Bearer /, '') || req.query.token;
   const email = verify(token);

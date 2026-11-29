@@ -1,0 +1,16 @@
+# One command: docker compose up  ->  http://localhost:3001
+# Works with no .env and no keys (demo PIN 1234, browser speech, keyword rules).
+services:
+  app:
+    build: .
+    ports:
+      - "3001:3001"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - dawakhoj-data:/data
+    restart: unless-stopped
+
+volumes:
+  dawakhoj-data:
