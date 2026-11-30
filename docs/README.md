@@ -7,8 +7,9 @@ Public documentation for the DawaKhoj prototype, built for the India Runs on Voi
 | `round1/01-idea.md` | Round 1 idea: who has the problem and why voice |
 | `round1/02-prompt.md` | Round 1 prompt for an AI app builder; this repo was built from it |
 | `round1/03-impact.md` | Round 1 impact: who benefits and how we would measure it |
+| `DawaKhoj_pitch_deck.pdf` | Round 2 pitch deck: problem, users, market, dependencies and costs, pricing, launch plan |
 
-The Round 2 pitch deck will be added here as a PDF.
+Demo video: https://youtu.be/Vhz5gnFIoN8
 
 How the repo is organised:
 
