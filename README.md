@@ -2,6 +2,9 @@
 
 Voice-first stock and rack locator for small Indian pharmacies. Staff ask "Dolo 650 kahan hai?" (Hindi, Telugu, English or a mix) and get the rack, shelf, quantity and expiry, spoken and on screen.
 
+- **Demo video:** https://youtu.be/Vhz5gnFIoN8
+- **Pitch deck:** [docs/DawaKhoj_pitch_deck.pdf](docs/DawaKhoj_pitch_deck.pdf)
+
 One web app, two layouts from the same URL:
 
 - **Languages:** "Reply in" sets the screen and spoken answer (हिंदी / తెలుగు / English). "I speak" is separate: with a Sarvam key it detects Hindi, Telugu or English by itself, so you can speak Telugu and read English. Without a key the browser needs one language, which defaults to the reply language.
